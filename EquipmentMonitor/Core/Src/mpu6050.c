@@ -15,7 +15,6 @@
 #define REG_PWR_MGMT_1      0x6Bu
 #define REG_WHO_AM_I        0x75u
 
-#define WHO_AM_I_EXPECTED   0x68u
 
 /* Scale factors for the ranges selected in mpu6050.h, from the datasheet. */
 #define ACCEL_LSB_PER_G     16384.0f      /* +/- 2 g      */
@@ -30,17 +29,42 @@ static HAL_StatusTypeDef write_reg(I2C_HandleTypeDef *hi2c, uint8_t reg, uint8_t
                              &value, 1, I2C_TIMEOUT_MS);
 }
 
+/**
+ * A genuine MPU-6050 answers 0x68, but many GY-521 boards are built with a
+ * later InvenSense part. Every register this driver touches — power, sample
+ * rate, DLPF, ranges and the accel/temp/gyro block at 0x3B — is the same on
+ * these, so they work unchanged.
+ */
+static int who_am_i_supported(uint8_t who)
+{
+    switch (who) {
+    case 0x68:  /* MPU-6050 */
+    case 0x70:  /* MPU-6500 */
+    case 0x71:  /* MPU-9250 */
+    case 0x73:  /* MPU-9255 */
+        return 1;
+    default:
+        return 0;
+    }
+}
+
+HAL_StatusTypeDef mpu6050_probe(I2C_HandleTypeDef *hi2c, uint8_t *who)
+{
+    *who = 0;
+    return HAL_I2C_Mem_Read(hi2c, MPU6050_ADDR, REG_WHO_AM_I, I2C_MEMADD_SIZE_8BIT,
+                            who, 1, I2C_TIMEOUT_MS);
+}
+
 HAL_StatusTypeDef mpu6050_init(I2C_HandleTypeDef *hi2c)
 {
     HAL_StatusTypeDef st;
     uint8_t           who = 0;
 
-    st = HAL_I2C_Mem_Read(hi2c, MPU6050_ADDR, REG_WHO_AM_I, I2C_MEMADD_SIZE_8BIT,
-                          &who, 1, I2C_TIMEOUT_MS);
+    st = mpu6050_probe(hi2c, &who);
     if (st != HAL_OK) {
         return st;
     }
-    if (who != WHO_AM_I_EXPECTED) {
+    if (!who_am_i_supported(who)) {
         return HAL_ERROR;
     }
 

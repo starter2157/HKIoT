@@ -25,10 +25,18 @@ typedef struct {
 } mpu6050_sample_t;
 
 /**
+ * Read WHO_AM_I without judging it. Returns the HAL status of the read, so a
+ * caller can tell "nothing answered" apart from "something answered with an
+ * unexpected ID" — two failures with completely different fixes.
+ */
+HAL_StatusTypeDef mpu6050_probe(I2C_HandleTypeDef *hi2c, uint8_t *who);
+
+/**
  * Check WHO_AM_I, wake the device and configure it for 100 Hz sampling with
  * the DLPF enabled.
  *
- * Returns HAL_ERROR if WHO_AM_I does not read back 0x68 — which almost always
+ * Accepts MPU-6050 (0x68) and the register-compatible MPU-6500/9250/9255.
+ * Returns HAL_ERROR for any other WHO_AM_I value — which almost always
  * means wiring or address, so fix that before looking anywhere else.
  */
 HAL_StatusTypeDef mpu6050_init(I2C_HandleTypeDef *hi2c);

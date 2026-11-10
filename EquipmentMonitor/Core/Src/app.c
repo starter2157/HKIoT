@@ -3,6 +3,7 @@
  */
 #include "app.h"
 
+#include <stdio.h>
 #include <string.h>
 
 #include "cmsis_os.h"
@@ -28,6 +29,7 @@ extern UART_HandleTypeDef huart2;   /* ST-LINK console   */
 #define RELAY_ACTIVE_LOW    0
 
 #define MOTION_PERIOD_MS    10u     /* 100 Hz */
+#define MOTION_RETRY_MS     2000u   /* re-probe a missing IMU this often */
 #define ENV_PERIOD_MS       2000u   /* 0.5 Hz, the DHT11's limit */
 #define CONTROL_PERIOD_MS   (1000u / CONTROL_HZ)
 #define UPLINK_PERIOD_MS    1000u
@@ -127,6 +129,38 @@ static void relay_write(bool on)
 /* ---- tasks ------------------------------------------------------------- */
 
 /** Reads the IMU at 100 Hz and smooths the vibration figure. */
+/**
+ * Say why the IMU did not start, and list every address answering on I2C1.
+ *
+ * "Nothing answered" points at wiring, power or AD0; "answered with ID 0x??"
+ * points at the part itself. The scan settles the rest: a device at 0x69 means
+ * AD0 is high, and an empty bus means the sensor is not powered or connected.
+ */
+static void report_imu_failure(void)
+{
+    char    line[64];
+    uint8_t who = 0;
+    int     found = 0;
+
+    if (mpu6050_probe(&hi2c1, &who) != HAL_OK) {
+        app_log("MPU6050: no answer at 0x68\r\n");
+    } else {
+        snprintf(line, sizeof(line),
+                 "MPU6050: answered with WHO_AM_I 0x%02X (unsupported part)\r\n", who);
+        app_log(line);
+    }
+
+    app_log("I2C1 scan:");
+    for (uint8_t addr = 0x08; addr < 0x78; addr++) {
+        if (HAL_I2C_IsDeviceReady(&hi2c1, (uint16_t)(addr << 1), 1, 5) == HAL_OK) {
+            snprintf(line, sizeof(line), " 0x%02X", addr);
+            app_log(line);
+            found++;
+        }
+    }
+    app_log(found ? "\r\n" : " nothing - check power, SDA/SCL and ground\r\n");
+}
+
 static void task_motion(void *arg)
 {
     mpu6050_sample_t s;
@@ -135,10 +169,16 @@ static void task_motion(void *arg)
 
     (void)arg;
 
+    /* Diagnose once, then keep retrying quietly, so a sensor wired up or
+       re-seated while the board runs comes up without pressing RESET. */
     if (mpu6050_init(&hi2c1) != HAL_OK) {
-        app_log("MPU6050 init failed - check wiring and AD0\r\n");
-        osThreadExit();
+        report_imu_failure();
+        while (mpu6050_init(&hi2c1) != HAL_OK) {
+            osDelay(MOTION_RETRY_MS);
+        }
     }
+    app_log("MPU6050 ready\r\n");
+    tick = osKernelGetTickCount();
 
     for (;;) {
         if (mpu6050_read(&hi2c1, &s) == HAL_OK) {
