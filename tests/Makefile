@@ -5,7 +5,7 @@
 #
 # These tests are an executable specification for the STM32 firmware, written
 # before the firmware itself. They compile proto.c and control.c directly, so
-# they need those two files to exist under ../stm32/Core/. Write them until the
+# they need those two files to exist under ../EquipmentMonitor/Core/. Write them until the
 # tests pass — that is the whole point of them being here first.
 #
 # Keep both files free of HAL and FreeRTOS includes, or they cannot be built on
@@ -15,9 +15,9 @@
 CC      ?= cc
 CXX     ?= c++
 WARN    := -Wall -Wextra -Wpedantic -Werror
-CFLAGS  := -std=c11 $(WARN) -g -O1 -I../stm32/Core/Inc
-CXXFLAGS := -std=c++17 $(WARN) -g -O1 -I../stm32/Core/Inc -I../esp32 -Iarduino_stub
-SRCDIR  := ../stm32/Core/Src
+CFLAGS  := -std=c11 $(WARN) -g -O1 -I../EquipmentMonitor/Core/Inc
+CXXFLAGS := -std=c++17 $(WARN) -g -O1 -I../EquipmentMonitor/Core/Inc -I../esp32 -Iarduino_stub
+SRCDIR  := ../EquipmentMonitor/Core/Src
 
 BINS := test_proto test_control test_interop
 
@@ -44,8 +44,8 @@ run:
 	  echo "No firmware to test yet."; \
 	  echo; \
 	  echo "These tests expect:"; \
-	  echo "  ../stm32/Core/Inc/proto.h    ../stm32/Core/Src/proto.c"; \
-	  echo "  ../stm32/Core/Inc/control.h  ../stm32/Core/Src/control.c"; \
+	  echo "  ../EquipmentMonitor/Core/Inc/proto.h    .../Core/Src/proto.c"; \
+	  echo "  ../EquipmentMonitor/Core/Inc/control.h  .../Core/Src/control.c"; \
 	  echo; \
 	  echo "Both must avoid HAL and FreeRTOS includes so they build on a host."; \
 	  echo "See docs/PROTOCOL.md for the frame format the tests assert."; \

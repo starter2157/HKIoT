@@ -39,7 +39,7 @@ Wiring and pin assignments: [docs/HARDWARE.md](docs/HARDWARE.md)
 ## Repository layout
 
 ```
-stm32/     STM32CubeIDE project — create it yourself, see docs/CUBEMX.md
+EquipmentMonitor/   STM32CubeIDE project — peripherals configured, firmware to write
 esp32/     ESP32-S3 firmware — UART bridge, WiFi, MQTT to NETPIE
 web/       dashboard (Next.js, deployed on Vercel)
 docs/      protocol spec, hardware notes, report, weekly progress log

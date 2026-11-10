@@ -56,8 +56,8 @@ deficiency against both themes rather than picked by eye.
 the DHT11 timing, the relay's active level, and the NETPIE shadow payload shape.
 
 The STM32 half was then deliberately cleared: we are building that side
-ourselves rather than inheriting it, so the folder is empty and `docs/CUBEMX.md`
-is the walkthrough for creating the project from scratch. The host tests under
+ourselves rather than inheriting it, so `docs/CUBEMX.md` is the
+walkthrough for creating the project from scratch. The host tests under
 `tests/` stay as an executable specification — write `proto.c` and `control.c`
 until they pass.
 
