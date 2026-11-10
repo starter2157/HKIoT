@@ -3,9 +3,14 @@
 #     make -C tests          build and run everything
 #     make -C tests clean
 #
-# proto.c and control.c deliberately avoid HAL and FreeRTOS so they can be
-# compiled here. The drivers (mpu6050, dht11) cannot — they are verified on
-# hardware during bring-up.
+# These tests are an executable specification for the STM32 firmware, written
+# before the firmware itself. They compile proto.c and control.c directly, so
+# they need those two files to exist under ../stm32/Core/. Write them until the
+# tests pass — that is the whole point of them being here first.
+#
+# Keep both files free of HAL and FreeRTOS includes, or they cannot be built on
+# a host at all. The hardware drivers cannot be tested this way; they are
+# verified on the bench during bring-up.
 
 CC      ?= cc
 CXX     ?= c++
@@ -16,7 +21,7 @@ SRCDIR  := ../stm32/Core/Src
 
 BINS := test_proto test_control test_interop
 
-.PHONY: all run clean
+.PHONY: all run check clean
 all: run
 
 test_proto: test_proto.c $(SRCDIR)/proto.c
@@ -34,7 +39,21 @@ test_interop: test_interop.cpp $(SRCDIR)/proto.c ../esp32/frame.cpp
 	$(CC) $(CFLAGS) -c $(SRCDIR)/proto.c -o proto.o
 	$(CXX) -o $@ test_interop_main.o frame.o proto.o
 
-run: $(BINS)
+run:
+	@if [ ! -f $(SRCDIR)/proto.c ] || [ ! -f $(SRCDIR)/control.c ]; then \
+	  echo "No firmware to test yet."; \
+	  echo; \
+	  echo "These tests expect:"; \
+	  echo "  ../stm32/Core/Inc/proto.h    ../stm32/Core/Src/proto.c"; \
+	  echo "  ../stm32/Core/Inc/control.h  ../stm32/Core/Src/control.c"; \
+	  echo; \
+	  echo "Both must avoid HAL and FreeRTOS includes so they build on a host."; \
+	  echo "See docs/PROTOCOL.md for the frame format the tests assert."; \
+	  exit 0; \
+	fi; \
+	$(MAKE) check
+
+check: $(BINS)
 	@for t in $(BINS); do echo "== $$t =="; ./$$t || exit 1; echo; done
 
 clean:

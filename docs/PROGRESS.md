@@ -55,7 +55,13 @@ deficiency against both themes rather than picked by eye.
 **Blocked / at risk.** Still nothing has run on hardware. Open questions remain
 the DHT11 timing, the relay's active level, and the NETPIE shadow payload shape.
 
-**Next week.** Create the CubeMX project per `stm32/README.md` and bring up each
+The STM32 half was then deliberately cleared: we are building that side
+ourselves rather than inheriting it, so the folder is empty and `docs/CUBEMX.md`
+is the walkthrough for creating the project from scratch. The host tests under
+`tests/` stay as an executable specification — write `proto.c` and `control.c`
+until they pass.
+
+**Next week.** Create the CubeMX project per `docs/CUBEMX.md` and bring up each
 peripheral alone: relay clicking, MPU6050 `WHO_AM_I` = 0x68, a plausible DHT11
 reading. Flash the ESP32 and confirm it reaches NETPIE, which also settles the
 shadow payload shape the dashboard assumes.

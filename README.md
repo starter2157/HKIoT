@@ -39,7 +39,7 @@ Wiring and pin assignments: [docs/HARDWARE.md](docs/HARDWARE.md)
 ## Repository layout
 
 ```
-stm32/     STM32CubeIDE project — sensor drivers, FreeRTOS tasks, control logic
+stm32/     STM32CubeIDE project — create it yourself, see docs/CUBEMX.md
 esp32/     ESP32-S3 firmware — UART bridge, WiFi, MQTT to NETPIE
 web/       dashboard (Next.js, deployed on Vercel)
 docs/      protocol spec, hardware notes, report, weekly progress log
@@ -53,6 +53,7 @@ Run the firmware tests with `make -C tests` — no board required.
 | | |
 |---|---|
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | STM32 ↔ ESP32 serial protocol — **read before writing either side** |
+| [docs/CUBEMX.md](docs/CUBEMX.md) | creating the STM32 project, click by click |
 | [docs/HARDWARE.md](docs/HARDWARE.md) | pin map, wiring, power and safety notes |
 | [docs/REPORT.md](docs/REPORT.md) | final report, written as we go |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | weekly progress log (submitted on MCV) |
@@ -61,7 +62,7 @@ Run the firmware tests with `make -C tests` — no board required.
 
 Each sub-project has its own README:
 
-- [stm32/README.md](stm32/README.md)
+- [docs/CUBEMX.md](docs/CUBEMX.md) — the STM32 project does not exist yet; this builds it
 - [esp32/README.md](esp32/README.md)
 - [web/README.md](web/README.md)
 
