@@ -16,6 +16,81 @@ from Lab 5 can be the starting point.
 | User LED | GPIO out | PA5 | LD2, handy as a heartbeat indicator. |
 | User button | `EXTI13` | PC13 | B1, active low. Useful as a local relay override. |
 
+## Wiring — where those pins are on the board
+
+The firmware names MCU pins (PB8, PA8). The board's silkscreen names Arduino
+header positions (D15, D7). This is the translation.
+
+### MPU6050 (GY-521) — I2C
+
+| Module | Nucleo | Header |
+|---|---|---|
+| VCC | **5V** | CN6 power |
+| GND | GND | CN6 power |
+| SCL | PB8 = **D15** | CN5, top right |
+| SDA | PB9 = **D14** | CN5, top right |
+| AD0 | **GND** | sets the address to 0x68 |
+| XDA, XCL, INT | leave unconnected | INT is optional, PC1 = A4 |
+
+5 V, not 3.3 V: the GY-521 carries its own regulator and the level shifting
+expects to be fed 5 V. AD0 floating is the usual reason `WHO_AM_I` comes back
+wrong — tie it down.
+
+### DHT11 (KY-015) — one-wire
+
+The module has three pins. The middle one is always power; the outer two are
+marked `S` and `-`.
+
+| Module | Nucleo | Header |
+|---|---|---|
+| S (signal) | PA8 = **D7** | CN9, lower right |
+| middle (VCC) | **3V3** | CN6 power |
+| − (GND) | GND | CN6 power |
+
+Power it from 3V3 rather than 5V. The sensor runs on either, but its data line
+idles at whatever it is powered from, and PA8 is a 3.3 V pin. The module already
+has the pull-up resistor it needs.
+
+### KY-019 relay
+
+| Module | Nucleo | Header |
+|---|---|---|
+| S (signal) | PC0 = **A5** | CN8, analog side |
+| middle (VCC) | **5V** | CN6 power |
+| − (GND) | GND | CN6 power |
+
+The coil needs 5 V and draws around 70 mA — do not feed it from 3V3.
+
+One caveat worth knowing before you debug it: the KY-019 is designed around 5 V
+logic, and PC0 drives 3.3 V. It usually switches anyway, but if the relay stays
+silent while the pin is measurably high, that is why, not your code. A small
+NPN transistor or a logic-level MOSFET between PC0 and the module's S pin fixes
+it.
+
+### ESP32-S3
+
+| ESP32 | | Nucleo | Header |
+|---|---|---|---|
+| GPIO18 (its RX) | ← | PA9 = **D8** | CN5 |
+| GPIO17 (its TX) | → | PA10 = **D2** | CN9 |
+| GND | — | GND | CN6 |
+
+**Cross them**: the STM32's transmit goes to the ESP32's receive. Straight-through
+is the most common wiring mistake here and produces exactly nothing.
+
+Do **not** use D0/D1 for this. On a Nucleo those are PA3/PA2, wired to the
+ST-LINK virtual COM port — that is your debug console, and borrowing it breaks
+both.
+
+### The rule that catches people out
+
+**Every ground must be connected**: Nucleo, MPU6050, DHT11, relay, ESP32. Two
+boards talking over UART with no shared ground will produce framing errors
+forever, and nothing on either board will look wrong.
+
+There are two GND pins on CN6 and more on the Morpho headers; a breadboard
+ground rail is the tidy way to do it.
+
 ## Notes per device
 
 ### MPU6050 (GY-521)
