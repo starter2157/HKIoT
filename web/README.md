@@ -31,6 +31,19 @@ browser at all. That is more than this project needs, but say so in the report i
 asked about it — knowing the limitation is worth more than pretending there
 isn't one.
 
+## Open it in one place only
+
+Every open copy of the page connects to NETPIE with the **same Client ID** —
+NETPIE requires the ID of a registered device, so it cannot be randomised per
+viewer. When a second copy connects, NETPIE drops the first; both auto-reconnect
+every 2 seconds, and they knock each other off forever. The header flickers
+between "Broker connected" and "Broker unreachable", and commands sent in the
+disconnected half of each cycle are lost.
+
+So during the demo, keep the dashboard open on **one** screen. If you need it on
+two (laptop and phone), register a second dashboard device in the same NETPIE
+Group and give each viewer its own keys.
+
 ## Topics
 
 | | |
