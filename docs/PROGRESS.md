@@ -65,3 +65,24 @@ until they pass.
 peripheral alone: relay clicking, MPU6050 `WHO_AM_I` = 0x68, a plausible DHT11
 reading. Flash the ESP32 and confirm it reaches NETPIE, which also settles the
 shadow payload shape the dashboard assumes.
+
+## Week of 2026-11-10 (later)
+
+**Done this week.** The cloud half works end to end. The ESP32-S3 is flashed,
+joins WiFi and connects to NETPIE; the dashboard connects too, and a command
+clicked in the browser reaches the ESP32 as the exact protocol frame the spec
+predicts (`#C,relay=1*00`, checksum included). Telemetry runs on a Message API
+topic rather than the device shadow, because the free tier allows 500,000
+shadow writes a month and 1 Hz would spend that in under six days.
+
+Three problems found and fixed on the way: the ESP32 restarted its WiFi
+association on every loop pass and never connected; the two NETPIE devices had
+to share a Group, not merely a project, before `@msg` traffic flowed; and the
+project had to move out of iCloud-synced `~/Documents`, where offloaded files
+were hanging every build.
+
+**Blocked / at risk.** The STM32 has still never run on hardware, and none of
+the three sensors has been powered.
+
+**Next week.** Flash the STM32, bring up MPU6050 then DHT11 on the console,
+wire STM32 ↔ ESP32 for live readings on the dashboard, then the relay.
