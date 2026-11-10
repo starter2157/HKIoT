@@ -135,6 +135,11 @@ two boards is the usual cause of a UART link that produces nothing but framing e
 
 ## Bring-up order
 
+`DEBUG_ECHO` in `app.c` is set to 1, so every frame is echoed to the USART2
+console as well as the link. Without it the console shows the banner and then
+nothing — the telemetry goes out USART1 to the ESP32, which during bring-up is
+indistinguishable from everything being broken. Set it to 0 for the final build.
+
 Get each of these working **alone**, printing to the USART2 console, before any
 integration:
 

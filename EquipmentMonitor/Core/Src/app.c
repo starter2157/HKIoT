@@ -33,6 +33,21 @@ extern UART_HandleTypeDef huart2;   /* ST-LINK console   */
 #define UPLINK_PERIOD_MS    1000u
 #define STATUS_EVERY_N_UPLINKS 60u
 
+/**
+ * Echo every frame to the USART2 console as well as the link.
+ *
+ * The uplink normally goes only to USART1, so with just the Nucleo on USB you
+ * see the banner and then silence whether the sensors work or not. During
+ * bring-up that is indistinguishable from everything being broken. Set this to
+ * 0 once the ESP32 is attached and you are reading frames at the other end.
+ *
+ * This lets three tasks reach the console, where only startup messages did
+ * before. HAL_UART_Transmit refuses a busy port rather than corrupting it, so
+ * the worst case is a dropped debug line — acceptable for bring-up output, and
+ * a reason not to leave this on in the final build.
+ */
+#define DEBUG_ECHO          1
+
 /** Smoothing on the vibration signal; smaller is calmer but slower. */
 #define VIB_EMA_ALPHA       0.2f
 
@@ -78,6 +93,20 @@ void app_log(const char *msg)
 {
     HAL_UART_Transmit(&huart2, (uint8_t *)msg, (uint16_t)strlen(msg), 100);
 }
+
+#if DEBUG_ECHO
+/**
+ * Echo one frame to the console.
+ *
+ * Frames end in a bare '\n'; the trailing carriage return keeps terminals that
+ * expect CRLF from stair-stepping down the screen.
+ */
+static void echo(const char *frame)
+{
+    app_log(frame);
+    app_log("\r");
+}
+#endif
 
 /** Replace the single value in a depth-1 queue. */
 static void publish_latest(osMessageQueueId_t q, const void *msg)
@@ -207,6 +236,9 @@ static void task_uplink(void *arg)
             n = proto_format_data(frame, sizeof(frame), &data);
             if (n > 0) {
                 HAL_UART_Transmit(&huart1, (uint8_t *)frame, (uint16_t)n, 100);
+#if DEBUG_ECHO
+                echo(frame);
+#endif
             }
         }
 
@@ -215,6 +247,9 @@ static void task_uplink(void *arg)
                                     osKernelGetTickCount() / 1000u);
             if (n > 0) {
                 HAL_UART_Transmit(&huart1, (uint8_t *)frame, (uint16_t)n, 100);
+#if DEBUG_ECHO
+                echo(frame);
+#endif
             }
         }
 
@@ -235,7 +270,17 @@ static void task_downlink(void *arg)
         if (osMessageQueueGet(qLine, &line, NULL, osWaitForever) == osOK) {
             if (proto_parse_cmd(line.text, &cmd) == PROTO_OK) {
                 (void)osMessageQueuePut(qCmd, &cmd, 0, 0);
+#if DEBUG_ECHO
+                app_log("cmd  ");
+                echo(line.text);
+#endif
             }
+#if DEBUG_ECHO
+            else {
+                app_log("drop ");
+                echo(line.text);
+            }
+#endif
             /* Bad frames are dropped in silence: the sender repeats itself
                within the second, so there is nothing useful to recover. */
         }
