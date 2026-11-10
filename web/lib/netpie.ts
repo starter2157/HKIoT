@@ -11,8 +11,12 @@ const HISTORY_LENGTH = 60;
 /** The device is considered stale if nothing arrives for this long. */
 const STALE_AFTER_MS = 10_000;
 
-/** NETPIE publishes a device's shadow back out on the '-updated' topic. */
-const TOPIC_SHADOW = '@shadow/data/updated';
+/**
+ * Telemetry arrives on a Message API topic rather than the device shadow —
+ * see esp32.ino for why. Both devices must sit in the same NETPIE project for
+ * these topics to reach each other.
+ */
+const TOPIC_TELEMETRY = '@msg/data';
 const TOPIC_COMMAND = '@msg/cmd';
 
 export interface NetpieState {
@@ -47,8 +51,9 @@ function appendSample(
 }
 
 /**
- * NETPIE wraps a shadow update as { data: { ... } }. Messages sent straight to
- * a topic arrive flat. Accept either so the dashboard does not care which.
+ * Message API payloads arrive flat; a shadow update would arrive wrapped as
+ * { data: { ... } }. Accept either, so switching transport does not break the
+ * dashboard.
  */
 function unwrap(payload: unknown): Telemetry | null {
   if (typeof payload !== 'object' || payload === null) return null;
@@ -133,7 +138,7 @@ export function useNetpie(): NetpieState {
 
     client.on('connect', () => {
       setConnection('online');
-      client.subscribe(TOPIC_SHADOW);
+      client.subscribe(TOPIC_TELEMETRY);
     });
     client.on('reconnect', () => setConnection('connecting'));
     client.on('close', () => setConnection('offline'));

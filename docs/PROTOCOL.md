@@ -136,8 +136,12 @@ The ESP32 converts a verified `D` frame to JSON and publishes it:
 
 | Direction | Topic |
 |---|---|
-| publish | `@shadow/data/update` |
+| publish | `@msg/data` |
 | subscribe | `@msg/cmd` |
 
 A message arriving on `@msg/cmd` is translated into a `C` frame and written to the
 UART. The ESP32 holds no state of its own.
+
+Telemetry uses a Message API topic rather than the device shadow: the free tier
+allows 500,000 shadow writes a month against 9,000,000 real-time messages, and
+at 1 Hz only the second figure is survivable.

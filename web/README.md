@@ -35,12 +35,16 @@ isn't one.
 
 | | |
 |---|---|
-| subscribe | `@shadow/data/updated` — NETPIE republishes the device's shadow here |
+| subscribe | `@msg/data` — live telemetry from the ESP32 |
 | publish | `@msg/cmd` — `{"relay":1}`, `{"mode":"manual"}`, `{"sp":28}` |
 
-Note the asymmetry: the device publishes to `@shadow/data/update`, subscribers
-listen on `@shadow/data/updat**ed**`. Getting this wrong is the usual reason a
-dashboard shows nothing while the device is clearly transmitting.
+Both the dashboard's NETPIE client and the device's must live in the **same
+project**, or these topics never reach each other.
+
+Telemetry uses a Message API topic rather than the device shadow, to stay inside
+the free tier's quota — `esp32/README.md` explains the arithmetic. The parser
+accepts both the flat payload and a shadow-style `{"data":{...}}` wrapper, so
+switching back costs one topic string on each side.
 
 ## Design notes
 

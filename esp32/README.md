@@ -48,8 +48,16 @@ at the top of `esp32.ino`; any free GPIO works.
 
 | Direction | Topic | Payload |
 |---|---|---|
-| publish | `@shadow/data/update` | `{"data":{"type":"D","t":24.5,...}}` |
+| publish | `@msg/data` | `{"type":"D","t":24.5,"h":61,...}` |
 | subscribe | `@msg/cmd` | `{"relay":1}`, `{"mode":"manual"}`, `{"sp":28}` |
+
+Telemetry goes to a **Message API** topic, not the device shadow. NETPIE's free
+tier allows 500,000 shadow writes a month — at 1 Hz that is spent in under six
+days, and the dashboard simply stops updating with no error anywhere. Real-time
+messages allow 9,000,000, which 1 Hz fits inside comfortably.
+
+Both devices must be in the **same NETPIE project** for `@msg` topics to reach
+each other.
 
 The translation both ways is **generic** — it walks whatever fields are present
 rather than matching a fixed list. A new field in the protocol reaches the

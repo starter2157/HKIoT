@@ -22,7 +22,16 @@ static const int PIN_UART_TX = 17;   /* -> STM32 PA10 (its RX) */
 
 static const uint32_t LINK_BAUD = 115200;
 
-static const char *TOPIC_PUBLISH   = "@shadow/data/update";
+/*
+ * Telemetry goes to a Message API topic, not the device shadow.
+ *
+ * NETPIE's free tier allows 500,000 shadow writes a month; at 1 Hz we would
+ * spend that in under six days, and the failure is silent — the dashboard just
+ * stops updating. Real-time messages allow 9,000,000, which 1 Hz fits inside
+ * comfortably. Nothing here needs the shadow's persistence: a dashboard that
+ * opens late waits at most one second for the next frame.
+ */
+static const char *TOPIC_PUBLISH   = "@msg/data";
 static const char *TOPIC_SUBSCRIBE = "@msg/cmd";
 
 static const uint32_t RECONNECT_MIN_MS = 1000;
@@ -63,11 +72,11 @@ static void addField(JsonObject obj, char *field)
   }
 }
 
-/** Publish a verified frame's payload as a NETPIE shadow update. */
+/** Publish a verified frame's payload as flat JSON on the telemetry topic. */
 static void publishPayload(char type, char *payload)
 {
   JsonDocument doc;
-  JsonObject   data = doc["data"].to<JsonObject>();
+  JsonObject   data = doc.to<JsonObject>();
 
   data["type"] = String(type);
 
