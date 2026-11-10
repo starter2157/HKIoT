@@ -7,9 +7,11 @@ esp32/config.h
 .env
 .env.local
 
-# STM32CubeIDE build output
-stm32/**/Debug/
-stm32/**/Release/
+# STM32CubeIDE build output — path-agnostic, since the project may live at the
+# repo root or under stm32/. A Debug/ folder is ~26 MB of object files.
+**/Debug/
+**/Release/
+.metadata/
 *.o
 *.d
 *.su
