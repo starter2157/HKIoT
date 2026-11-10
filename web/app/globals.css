@@ -1,0 +1,428 @@
+/*
+ * Design tokens.
+ *
+ * Palette values come from the validated reference instance: categorical slots
+ * 1-3 (blue, orange, aqua) and the fixed status palette, both checked against
+ * these exact surfaces in light and dark. Dark mode is a selected set of steps
+ * for the dark surface, not an inverted light mode.
+ *
+ * Direction is Swiss/technical: hairline rules instead of cards, one dominant
+ * figure, generous whitespace, nothing floating on a shadow.
+ */
+
+:root {
+  color-scheme: light;
+
+  --surface:        #fcfcfb;
+  --plane:          #f9f9f7;
+  --ink:            #0b0b0b;
+  --ink-2:          #52514e;
+  --ink-muted:      #898781;
+  --rule:           #e1e0d9;
+  --axis:           #c3c2b7;
+  --border:         rgba(11, 11, 11, 0.10);
+
+  --series-temp:    #2a78d6;
+  --series-vib:     #eb6834;
+  --series-humid:   #1baf7a;
+
+  --status-good:    #0ca30c;
+  --status-warning: #fab219;
+  --status-critical:#d03b3b;
+
+  --font-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+
+  --text-micro: 0.6875rem;
+  --text-small: 0.8125rem;
+  --text-body:  clamp(0.9375rem, 0.9rem + 0.2vw, 1rem);
+  --text-value: clamp(1.75rem, 1.4rem + 1.6vw, 2.5rem);
+  --text-hero:  clamp(3.5rem, 2rem + 7vw, 6.5rem);
+
+  --space-gutter: clamp(1.25rem, 0.8rem + 2vw, 3.5rem);
+  --space-block:  clamp(2rem, 1.5rem + 2.5vw, 4rem);
+
+  --duration: 180ms;
+  --ease: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+
+    --surface:      #1a1a19;
+    --plane:        #0d0d0d;
+    --ink:          #f0efec;
+    --ink-2:        #c3c2b7;
+    --ink-muted:    #898781;
+    --rule:         #2c2c2a;
+    --axis:         #383835;
+    --border:       rgba(255, 255, 255, 0.10);
+
+    --series-temp:  #3987e5;
+    --series-vib:   #d95926;
+    --series-humid: #199e70;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+
+  --surface:      #1a1a19;
+  --plane:        #0d0d0d;
+  --ink:          #f0efec;
+  --ink-2:        #c3c2b7;
+  --ink-muted:    #898781;
+  --rule:         #2c2c2a;
+  --axis:         #383835;
+  --border:       rgba(255, 255, 255, 0.10);
+
+  --series-temp:  #3987e5;
+  --series-vib:   #d95926;
+  --series-humid: #199e70;
+}
+
+*, *::before, *::after { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--plane);
+  color: var(--ink);
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: 1.5;
+}
+
+/* Visible focus everywhere; the default ring disappears against the plane. */
+:where(a, button, input, [tabindex]):focus-visible {
+  outline: 2px solid var(--series-temp);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.shell {
+  max-width: 78rem;
+  margin: 0 auto;
+  padding: var(--space-block) var(--space-gutter) calc(var(--space-block) * 1.5);
+}
+
+/* ---- header ------------------------------------------------------------ */
+
+.masthead {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.masthead h1 {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.masthead .eyebrow {
+  display: block;
+  font-size: var(--text-micro);
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* ---- status line ------------------------------------------------------- */
+
+.status {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: var(--text-small);
+  color: var(--ink-2);
+}
+
+.status .dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: currentColor;
+  flex: none;
+}
+
+.status[data-state="online"]     { color: var(--status-good); }
+.status[data-state="connecting"] { color: var(--status-warning); }
+.status[data-state="offline"]    { color: var(--status-critical); }
+
+/* ---- alarm banner ------------------------------------------------------ */
+
+.banner {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  margin-top: var(--space-block);
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--border);
+  border-left: 4px solid var(--state-color, var(--axis));
+  background: var(--surface);
+}
+
+.banner .glyph {
+  flex: none;
+  color: var(--state-color, var(--ink-muted));
+}
+
+.banner .headline {
+  margin: 0;
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.banner .detail {
+  margin: 0.125rem 0 0;
+  font-size: var(--text-small);
+  color: var(--ink-2);
+}
+
+.banner[data-state="alarm"] { --state-color: var(--status-critical); }
+.banner[data-state="stale"] { --state-color: var(--status-warning); }
+.banner[data-state="ok"]    { --state-color: var(--status-good); }
+
+/* ---- hero -------------------------------------------------------------- */
+
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(0, 1fr);
+  align-items: end;
+  gap: clamp(1.5rem, 1rem + 3vw, 4rem);
+  padding: var(--space-block) 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.hero .figure {
+  margin: 0;
+  font-size: var(--text-hero);
+  font-weight: 600;
+  line-height: 0.9;
+  letter-spacing: -0.03em;
+  /* Proportional figures: tabular-nums makes a large number look loose. */
+}
+
+.hero .unit {
+  font-size: 0.4em;
+  font-weight: 500;
+  color: var(--ink-2);
+  margin-left: 0.15em;
+}
+
+.hero .caption {
+  margin: 0 0 0.75rem;
+  font-size: var(--text-micro);
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* ---- tiles ------------------------------------------------------------- */
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 1px;
+  background: var(--rule);
+  border-bottom: 1px solid var(--rule);
+}
+
+.tile {
+  background: var(--plane);
+  padding: 1.5rem clamp(1rem, 0.5rem + 1.5vw, 2rem);
+  min-height: 9rem;
+  display: flex;
+  flex-direction: column;
+}
+
+.tile .label {
+  font-size: var(--text-micro);
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.tile .value {
+  font-size: var(--text-value);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.02em;
+  margin-top: 0.5rem;
+}
+
+.tile .value .unit {
+  font-size: 0.45em;
+  font-weight: 500;
+  color: var(--ink-2);
+  margin-left: 0.15em;
+}
+
+.tile .pair {
+  display: flex;
+  gap: 1.75rem;
+}
+
+/* Whatever ends the tile sits on the baseline, so a row of tiles of unequal
+   content still lines up along the bottom. */
+.tile > :last-child { margin-top: auto; }
+
+.tile .spark { margin-top: auto; padding-top: 1rem; }
+
+.tile .pair .sub {
+  font-size: var(--text-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+/* ---- controls ---------------------------------------------------------- */
+
+.controls {
+  padding: var(--space-block) 0 0;
+  display: grid;
+  gap: 1.75rem;
+}
+
+.controls h2 {
+  margin: 0;
+  font-size: var(--text-micro);
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1rem 1.5rem;
+}
+
+.control-row .legend {
+  font-size: var(--text-small);
+  color: var(--ink-2);
+  min-width: 7rem;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.segmented button {
+  appearance: none;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: var(--text-small);
+  padding: 0.5rem 1.125rem;
+  cursor: pointer;
+  transition: color var(--duration) var(--ease);
+}
+
+.segmented button + button { border-left: 1px solid var(--border); }
+
+.segmented button:hover:not([aria-pressed="true"]) { color: var(--ink); }
+
+.segmented button[aria-pressed="true"] {
+  background: var(--ink);
+  color: var(--surface);
+}
+
+.segmented button[disabled] { opacity: 0.45; cursor: not-allowed; }
+
+.setpoint {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+
+.setpoint input {
+  width: 5rem;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  padding: 0.4rem 0.5rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+}
+
+/* ---- table view (the relief channel) ----------------------------------- */
+
+.readings {
+  margin-top: var(--space-block);
+  border-top: 1px solid var(--rule);
+  padding-top: 1.25rem;
+}
+
+.readings summary {
+  cursor: pointer;
+  font-size: var(--text-small);
+  color: var(--ink-2);
+}
+
+.readings table {
+  width: 100%;
+  margin-top: 1rem;
+  border-collapse: collapse;
+  font-size: var(--text-small);
+  font-variant-numeric: tabular-nums;
+}
+
+.readings th,
+.readings td {
+  text-align: left;
+  padding: 0.5rem 0.75rem 0.5rem 0;
+  border-bottom: 1px solid var(--rule);
+}
+
+.readings th {
+  font-weight: 500;
+  color: var(--ink-muted);
+  font-size: var(--text-micro);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.readings td:last-child { text-align: right; }
+
+.footnote {
+  margin-top: var(--space-block);
+  font-size: var(--text-micro);
+  color: var(--ink-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+/* ---- sparkline --------------------------------------------------------- */
+
+.spark {
+  display: block;
+  width: 100%;
+  height: 3rem;
+  margin-top: 1rem;
+  overflow: visible;
+  touch-action: none;
+}
+
+.hero .spark { height: 4.5rem; margin-top: 0; }

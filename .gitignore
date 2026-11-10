@@ -33,3 +33,6 @@ tests/*.dSYM/
 web/node_modules/
 web/.next/
 web/out/
+web/next-env.d.ts
+web/*.tsbuildinfo
+web/.vercel

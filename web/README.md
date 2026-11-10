@@ -1,27 +1,70 @@
 # Dashboard
 
-Next.js, deployed on Vercel. Subscribes to NETPIE over MQTT (WebSocket transport)
-and renders live readings, plus controls that publish commands back.
+Next.js on Vercel. Subscribes to the device's NETPIE shadow over MQTT-in-the-
+browser, renders live readings, and publishes commands back.
 
-Every strong example report from past years had a real site rather than a stock
-Freeboard panel — this is also where the UI/UX member's report section comes from.
-
-## Shows
-
-- Temperature, humidity, pitch, roll, vibration — live
-- Alarm state, prominently
-- Relay state **as reported by the device**, not as last requested
-- Mode switch (auto / manual), setpoint, manual relay toggle
-- "Last seen", from the `S` status frame — so a silent device is visible
-
-## Getting started
+## Running it
 
 ```bash
-npx create-next-app@15.0.3 .
-npm install mqtt
+npm install
+cp .env.local.example .env.local   # fill in, or just set NEXT_PUBLIC_DEMO=1
+npm run dev
 ```
 
-Credentials go in `.env.local`, which is gitignored. Never put the NETPIE secret
-in client-side code — use a read-only device key, or proxy through a route handler.
+**Demo mode.** `NEXT_PUBLIC_DEMO=1` feeds the page synthetic telemetry at 1 Hz
+and knocks the device about every 40 seconds so the alarm path is visible. Two
+uses: building the interface before the hardware exists, and having something to
+present if the venue's WiFi dies mid-demo. Worth keeping.
 
-Payload shape: [../docs/PROTOCOL.md](../docs/PROTOCOL.md)
+## Credentials — read this before deploying
+
+The `NEXT_PUBLIC_` prefix means these values **reach the browser**. Anyone with
+the page can read them.
+
+Create a **second client** in the same NETPIE device group for the dashboard.
+Two reasons: NETPIE will not let two connections share one Client ID, so sharing
+the device's would knock the ESP32 offline; and a browser-visible key should be
+one you can revoke without touching the device.
+
+The proper fix is to proxy MQTT through a server route so no key reaches the
+browser at all. That is more than this project needs, but say so in the report if
+asked about it — knowing the limitation is worth more than pretending there
+isn't one.
+
+## Topics
+
+| | |
+|---|---|
+| subscribe | `@shadow/data/updated` — NETPIE republishes the device's shadow here |
+| publish | `@msg/cmd` — `{"relay":1}`, `{"mode":"manual"}`, `{"sp":28}` |
+
+Note the asymmetry: the device publishes to `@shadow/data/update`, subscribers
+listen on `@shadow/data/updat**ed**`. Getting this wrong is the usual reason a
+dashboard shows nothing while the device is clearly transmitting.
+
+## Design notes
+
+Worth being able to defend these in the demo:
+
+- **The colours are validated, not chosen by eye.** Series hues and the status
+  palette were run through a contrast and colour-vision-deficiency check against
+  both the light and the dark surface. Dark mode is a selected set of steps for
+  the dark background, not an inverted light mode.
+- **Status never rides on colour alone.** Every state carries an icon and a
+  worded headline, so it survives colourblindness, greyscale print and
+  forced-colours mode.
+- **One hero figure.** Temperature leads; everything else is secondary. A page
+  where five numbers are all the biggest thing has no hierarchy at all.
+- **The relay tile shows what the device reports, not what was last clicked.**
+  If a command is lost the display corrects itself within a second, so a button
+  never lies about the state of the hardware.
+- **A table view** sits behind a disclosure at the bottom — the accessibility
+  relief channel, and the fastest way to read exact values during a demo.
+- Sparklines are single-series, so they carry no legend: the tile label names
+  the series and the current value is printed beside it.
+
+## Deploying
+
+Push to GitHub, import the repo on Vercel, set the root directory to `web/`, and
+add the `NEXT_PUBLIC_*` variables in the project settings. Vercel builds on every
+push to `main`.

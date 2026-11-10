@@ -46,6 +46,16 @@ before any hardware existed.
 **Blocked / at risk.** Still nothing has run on hardware. Open questions remain
 the DHT11 timing, the relay's active level, and the NETPIE shadow payload shape.
 
+Dashboard built: Next.js, live MQTT subscription to the device shadow, command
+publishing, and a demo mode that runs the whole interface on synthetic data —
+useful for building without hardware and as insurance if the venue WiFi fails
+during the presentation. Colours were validated for contrast and colour-vision
+deficiency against both themes rather than picked by eye.
+
+**Blocked / at risk.** Still nothing has run on hardware. Open questions remain
+the DHT11 timing, the relay's active level, and the NETPIE shadow payload shape.
+
 **Next week.** Create the CubeMX project per `stm32/README.md` and bring up each
 peripheral alone: relay clicking, MPU6050 `WHO_AM_I` = 0x68, a plausible DHT11
-reading. Flash the ESP32 and confirm it reaches NETPIE.
+reading. Flash the ESP32 and confirm it reaches NETPIE, which also settles the
+shadow payload shape the dashboard assumes.
