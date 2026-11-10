@@ -13,7 +13,10 @@ interface Props {
  * distinct from the series hues so a state can never impersonate a measurement.
  */
 export default function StatusBanner({ alarm, stale, lastSeen }: Props) {
-  const state = alarm ? 'alarm' : stale ? 'stale' : 'ok';
+  // "Normal" is a claim about readings, so it needs readings behind it. Until
+  // the first frame arrives there is nothing to be normal about.
+  const waiting = lastSeen === null;
+  const state = alarm ? 'alarm' : stale || waiting ? 'stale' : 'ok';
 
   const copy = {
     alarm: {
