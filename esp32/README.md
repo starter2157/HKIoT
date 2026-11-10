@@ -1,8 +1,19 @@
 # ESP32-S3 bridge
 
-Transport only. It parses a line from the STM32, publishes JSON to NETPIE, and
-turns incoming MQTT commands back into serial frames. It holds no application
-state and makes no decisions — all of that lives on the STM32.
+Transport only. It verifies a frame from the STM32, turns `key=value` into JSON,
+publishes it to NETPIE, and translates inbound MQTT commands back into frames.
+It holds no application state and makes no decisions — that all lives on the
+STM32, which is why the relay keeps behaving correctly when this board drops off
+the network.
+
+## Files
+
+```
+esp32.ino        WiFi, MQTT, and the bridging loop
+frame.h/.cpp     the serial framing from ../docs/PROTOCOL.md
+config.h.example credentials template
+platformio.ini   PlatformIO build; Arduino IDE works too
+```
 
 ## Setup
 
@@ -17,22 +28,59 @@ state and makes no decisions — all of that lives on the STM32.
 2. Create a device on [netpie.io](https://netpie.io) and copy its Client ID,
    Token and Secret into `config.h`.
 
+3. Build with PlatformIO (`pio run -t upload`), or open `esp32.ino` in the
+   Arduino IDE — it compiles `frame.cpp` from the same folder automatically.
+   Install **PubSubClient** and **ArduinoJson 7** from the library manager.
+
 ## Wiring
 
-| ESP32-S3 | STM32 |
-|---|---|
-| RX | PA9 (USART1 TX) |
-| TX | PA10 (USART1 RX) |
-| GND | GND |
+| ESP32-S3 | | STM32 |
+|---|---|---|
+| GPIO18 (RX) | ← | PA9, USART1 TX |
+| GPIO17 (TX) | → | PA10, USART1 RX |
+| GND | — | GND |
 
-Both are 3.3 V logic, so no level shifter. The ground connection is not optional.
+Both are 3.3 V logic, so no level shifter. The ground connection is not
+optional — without it you get framing errors and nothing else. The pins are set
+at the top of `esp32.ino`; any free GPIO works.
 
-## Behaviour
+## Topics
 
-- Read a line, verify its checksum, drop it silently if it fails.
-- A `D` frame becomes JSON published to `@shadow/data/update`.
-- A message on `@msg/cmd` becomes a `C` frame written to the UART.
-- Reconnect to WiFi and to the broker on loss, with backoff. Do not block the
-  serial read while reconnecting — the STM32 keeps sending regardless.
+| Direction | Topic | Payload |
+|---|---|---|
+| publish | `@shadow/data/update` | `{"data":{"type":"D","t":24.5,...}}` |
+| subscribe | `@msg/cmd` | `{"relay":1}`, `{"mode":"manual"}`, `{"sp":28}` |
 
-Protocol: [../docs/PROTOCOL.md](../docs/PROTOCOL.md)
+The translation both ways is **generic** — it walks whatever fields are present
+rather than matching a fixed list. A new field in the protocol reaches the
+dashboard without touching this code, and an unknown key in a command is simply
+ignored by the STM32.
+
+## Behaviour worth knowing
+
+**Reconnection never blocks.** WiFi and MQTT are retried from `loop()` with
+exponential backoff from 1 s to 30 s. A blocking reconnect would stall the
+serial read while the STM32 keeps transmitting, losing a second of data every
+time the access point hiccups.
+
+**Bad frames are dropped silently** and logged to the USB console. The sender
+repeats itself within the second, so there is nothing worth recovering.
+
+## Testing without hardware
+
+`make -C ../tests` compiles `frame.cpp` against the STM32's `proto.c` and feeds
+each one's output to the other — 52 checks that the two implementations of the
+protocol agree on framing, checksums, field parsing and corruption rejection.
+That is the failure mode worth guarding against: two correct-looking
+implementations of the same document that disagree in one detail, discovered
+only once the boards are wired together.
+
+## Testing against a real STM32, without the dashboard
+
+Open the USB serial console at 115200. Every verified frame is logged. To test
+the downlink without NETPIE, publish to `@msg/cmd` from any MQTT client, or send
+a frame straight down the UART from a USB-serial adapter:
+
+```
+#C,relay=1,mode=manual*08
+```

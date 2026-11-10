@@ -22,6 +22,13 @@ stm32/**/Release/
 esp32/.pio/
 esp32/build/
 
+# Host test binaries
+tests/test_proto
+tests/test_control
+tests/test_interop
+tests/*.o
+tests/*.dSYM/
+
 # Node / Next.js
 web/node_modules/
 web/.next/

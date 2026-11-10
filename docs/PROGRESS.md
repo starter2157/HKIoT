@@ -34,6 +34,18 @@ tests, so the frame format and the alarm rules are verified without a board.
 compiles and tests clean on the host, but the two drivers can only be proven on
 the bench. DHT11 timing and the relay's active level are the open questions.
 
+ESP32-S3 bridge written as well: WiFi, MQTT to NETPIE, and translation in both
+directions between serial frames and JSON. The translation is generic rather
+than field-by-field, so protocol changes do not require bridge changes.
+
+Both implementations of the protocol are now cross-tested against each other —
+110 host checks in total. Writing the same specification twice in two languages
+is where silent disagreements hide, and the cross-test caught one real bug
+before any hardware existed.
+
+**Blocked / at risk.** Still nothing has run on hardware. Open questions remain
+the DHT11 timing, the relay's active level, and the NETPIE shadow payload shape.
+
 **Next week.** Create the CubeMX project per `stm32/README.md` and bring up each
 peripheral alone: relay clicking, MPU6050 `WHO_AM_I` = 0x68, a plausible DHT11
-reading. ESP32 publishing a hello-world to NETPIE.
+reading. Flash the ESP32 and confirm it reaches NETPIE.
