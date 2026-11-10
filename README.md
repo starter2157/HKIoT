@@ -43,7 +43,10 @@ stm32/     STM32CubeIDE project — sensor drivers, FreeRTOS tasks, control logi
 esp32/     ESP32-S3 firmware — UART bridge, WiFi, MQTT to NETPIE
 web/       dashboard (Next.js, deployed on Vercel)
 docs/      protocol spec, hardware notes, report, weekly progress log
+tests/     host-side unit tests for the hardware-independent firmware
 ```
+
+Run the firmware tests with `make -C tests` — no board required.
 
 ## Documents
 
