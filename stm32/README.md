@@ -28,7 +28,8 @@ pins. Then:
 - `SYS` → Timebase Source: **TIM11**, not SysTick.
   FreeRTOS takes SysTick for itself; leaving HAL on it causes hangs that look
   like random lockups. CubeMX warns about this and the warning is correct.
-- `RCC` → HSE if your board has it, PLL to **100 MHz** (APB1 50 MHz, APB2 100 MHz).
+- `RCC` → HSE **BYPASS**, PLL to **84 MHz** (APB1 42 MHz, APB2 84 MHz) — the
+  same tree every lab this term used.
 
 **Peripherals**
 | | Setting |
@@ -36,12 +37,14 @@ pins. Then:
 | `USART2` | async, 115200 8N1 — console on PA2/PA3 |
 | `USART1` | async, 115200 8N1 on PA9/PA10; **DMA for RX**; global interrupt enabled |
 | `I2C1` | Fast Mode, 400 kHz, PB8/PB9 |
-| `TIM1` | Channel 1 → **Input Capture direct mode**, rising edge; Prescaler **99**, Counter Period **65535**; **DMA request for TIM1_CH1** |
+| `TIM1` | Channel 1 → **Input Capture direct mode**, rising edge; Prescaler **83**, Counter Period **65535**; **DMA request for TIM1_CH1**, Word data width both sides |
 | `PC0` | GPIO_Output, push-pull, low — relay |
 | `PA8` | left to the driver; it switches the pin between output and TIM1_CH1 at runtime |
 
-Prescaler 99 on a 100 MHz APB2 timer clock gives a **1 µs tick**, which is what
+Prescaler 83 on the 84 MHz APB2 timer clock gives a **1 µs tick**, which is what
 the DHT11 decoder assumes. If you change the clock tree, change this with it.
+
+Step-by-step, click by click: [CUBEMX.md](CUBEMX.md).
 
 **FreeRTOS**
 - Interface: **CMSIS_V2**

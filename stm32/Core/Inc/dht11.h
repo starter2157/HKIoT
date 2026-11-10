@@ -40,8 +40,9 @@ typedef struct {
     uint16_t           pin;        /**< e.g. GPIO_PIN_8                        */
     uint8_t            alternate;  /**< e.g. GPIO_AF1_TIM1                     */
 
-    /* Private. */
-    uint16_t           capture[DHT11_EDGES];
+    /* Private. Word-wide to match HAL_TIM_IC_Start_DMA's uint32_t* and the
+       DMA word data width; the timer only fills the low 16 bits. */
+    uint32_t           capture[DHT11_EDGES];
 } dht11_t;
 
 /**

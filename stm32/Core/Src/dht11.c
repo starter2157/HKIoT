@@ -42,13 +42,15 @@ static void pin_as_timer_input(dht11_t *dev)
 }
 
 /** Turn 40 captured edges into 5 bytes, MSB first as the sensor sends them. */
-static void edges_to_bytes(const uint16_t *capture, uint8_t *bytes)
+static void edges_to_bytes(const uint32_t *capture, uint8_t *bytes)
 {
     memset(bytes, 0, 5);
 
     for (int bit = 0; bit < 40; bit++) {
         /* capture[0] is the response pulse; bit n closes between the
            edges at n+1 and n+2. uint16 subtraction wraps correctly. */
+        /* Narrowing to 16 bits makes the timer's wraparound fall out of the
+           subtraction for free. */
         uint16_t width = (uint16_t)(capture[bit + 2] - capture[bit + 1]);
 
         if (width > BIT_THRESHOLD_US) {
@@ -75,7 +77,7 @@ dht11_result_t dht11_read(dht11_t *dev, dht11_reading_t *out,
 
     __HAL_TIM_SET_COUNTER(dev->htim, 0);
     if (HAL_TIM_IC_Start_DMA(dev->htim, dev->channel,
-                             (uint32_t *)dev->capture, DHT11_EDGES) != HAL_OK) {
+                             dev->capture, DHT11_EDGES) != HAL_OK) {
         HAL_TIM_IC_Stop_DMA(dev->htim, dev->channel);
         return DHT11_ERR_TIMEOUT;
     }
