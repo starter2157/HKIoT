@@ -37,6 +37,10 @@ static const char *TOPIC_SUBSCRIBE = "@msg/cmd";
 static const uint32_t RECONNECT_MIN_MS = 1000;
 static const uint32_t RECONNECT_MAX_MS = 30000;
 
+/* Associating takes a few seconds. Retrying sooner restarts the attempt before
+   it can finish, which never converges. */
+static const uint32_t WIFI_RETRY_MS = 10000;
+
 static WiFiClient   net;
 static PubSubClient mqtt(net);
 
@@ -44,6 +48,8 @@ static char     line[FRAME_MAX + 2];
 static size_t   lineLen = 0;
 static uint32_t reconnectDelay = RECONNECT_MIN_MS;
 static uint32_t nextAttempt = 0;
+static uint32_t nextWifiAttempt = 0;
+static bool     wifiUp = false;
 
 /* ---- helpers ----------------------------------------------------------- */
 
@@ -146,14 +152,37 @@ static void onMqttMessage(char *topic, byte *payload, unsigned int length)
 
 /* ---- connection -------------------------------------------------------- */
 
+/**
+ * One connection attempt every WIFI_RETRY_MS, never more.
+ *
+ * Calling WiFi.begin() from every loop() iteration restarts the association
+ * before the supplicant can complete it — the stack reports "sta is connecting,
+ * cannot set config" and the connection never succeeds. The attempt needs to be
+ * left alone once started.
+ */
 static void ensureWifi()
 {
   if (WiFi.status() == WL_CONNECTED) {
+    if (!wifiUp) {
+      wifiUp = true;
+      Serial.printf("wifi connected, ip %s\n", WiFi.localIP().toString().c_str());
+    }
     return;
   }
+
+  if (wifiUp) {
+    wifiUp = false;
+    Serial.println("wifi lost");
+  }
+
+  if (millis() < nextWifiAttempt) {
+    return;
+  }
+
   Serial.printf("connecting to %s\n", WIFI_SSID);
   WiFi.mode(WIFI_STA);
   WiFi.begin(WIFI_SSID, WIFI_PASSWORD);
+  nextWifiAttempt = millis() + WIFI_RETRY_MS;
 }
 
 /**
