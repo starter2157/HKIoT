@@ -13,8 +13,8 @@ const STALE_AFTER_MS = 10_000;
 
 /**
  * Telemetry arrives on a Message API topic rather than the device shadow —
- * see esp32.ino for why. Both devices must sit in the same NETPIE project for
- * these topics to reach each other.
+ * see esp32.ino for why. Both devices must be in the same NETPIE *Group* —
+ * the same project is not enough — or @msg traffic silently goes nowhere.
  */
 const TOPIC_TELEMETRY = '@msg/data';
 const TOPIC_COMMAND = '@msg/cmd';

@@ -38,8 +38,10 @@ isn't one.
 | subscribe | `@msg/data` — live telemetry from the ESP32 |
 | publish | `@msg/cmd` — `{"relay":1}`, `{"mode":"manual"}`, `{"sp":28}` |
 
-Both the dashboard's NETPIE client and the device's must live in the **same
-project**, or these topics never reach each other.
+Both devices must be in the **same NETPIE Group** — being in the same project
+is not enough. In the portal: **Group → Create**, open the group, **Manage
+Device**, move both devices across, **SAVE**, then reconnect both. Without
+this, each side connects happily and `@msg` traffic silently goes nowhere.
 
 Telemetry uses a Message API topic rather than the device shadow, to stay inside
 the free tier's quota — `esp32/README.md` explains the arithmetic. The parser

@@ -56,8 +56,10 @@ tier allows 500,000 shadow writes a month — at 1 Hz that is spent in under six
 days, and the dashboard simply stops updating with no error anywhere. Real-time
 messages allow 9,000,000, which 1 Hz fits inside comfortably.
 
-Both devices must be in the **same NETPIE project** for `@msg` topics to reach
-each other.
+Both devices must be in the **same NETPIE Group** — being in the same project
+is not enough. In the portal: **Group → Create**, open the group, **Manage
+Device**, move both devices across, **SAVE**, then reconnect both. Without
+this, each side connects happily and `@msg` traffic silently goes nowhere.
 
 The translation both ways is **generic** — it walks whatever fields are present
 rather than matching a fixed list. A new field in the protocol reaches the
