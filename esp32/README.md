@@ -71,9 +71,12 @@ repeats itself within the second, so there is nothing worth recovering.
 `make -C ../tests` compiles `frame.cpp` against the STM32's `proto.c` and feeds
 each one's output to the other — 52 checks that the two implementations of the
 protocol agree on framing, checksums, field parsing and corruption rejection.
-That is the failure mode worth guarding against: two correct-looking
-implementations of the same document that disagree in one detail, discovered
-only once the boards are wired together.
+
+**This stays red until the STM32 side exists.** `proto.c` has not been written
+yet (see `docs/CUBEMX.md`), so the interop test has nothing to compare against.
+When it passes, the two halves provably agree — which is the failure mode worth
+guarding against here: two correct-looking implementations of one document that
+differ in a single detail, discovered only once the boards are wired together.
 
 ## Testing against a real STM32, without the dashboard
 
