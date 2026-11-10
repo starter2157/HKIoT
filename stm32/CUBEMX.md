@@ -191,7 +191,18 @@ void HAL_UARTEx_RxEventCallback(UART_HandleTypeDef *huart, uint16_t Size)
 /* USER CODE END 4 */
 ```
 
-**`Core/Src/freertos.c`**, in `MX_FREERTOS_Init`:
+**Where the tasks get created** depends on which layout CubeMX gives you.
+Recent versions put the RTOS startup inline in `main.c`; older ones generate an
+`MX_FREERTOS_Init` in `freertos.c`. Look for whichever you have:
+
+`Core/Src/main.c`, between `osKernelInitialize()` and `osKernelStart()`:
+```c
+/* USER CODE BEGIN RTOS_THREADS */
+app_create_tasks();
+/* USER CODE END RTOS_THREADS */
+```
+
+or, if your project has `freertos.c` with an `MX_FREERTOS_Init`:
 ```c
 /* USER CODE BEGIN Init */
 app_create_tasks();
@@ -199,6 +210,36 @@ app_create_tasks();
 ```
 
 Build with the hammer icon. It should compile clean.
+
+---
+
+## Shortcut: skip steps 1-5 entirely
+
+`stm32/EquipmentMonitor.ioc` in this repository is the finished configuration.
+Open it in STM32CubeIDE (**File → Open Projects from File System**, or just
+double-click it) and generate — you get the same project without clicking
+through any of the above.
+
+It has been verified end to end: generated headlessly, the firmware copied in,
+and compiled with `arm-none-eabi-gcc` to **0 errors, 0 warnings**.
+
+To regenerate from a terminal:
+
+```bash
+cd /Applications/STMicroelectronics/STM32CubeMX.app/Contents/Resources
+./jre/Contents/Home/bin/java -jar STM32CubeMX -q script.txt
+```
+
+where `script.txt` holds `config load`, `project name`, `project path`,
+`project toolchain STM32CubeIDE`, `project generate`, `exit`.
+
+Call the bundled JRE directly as shown. The `STM32CubeMX` launcher binary next
+to it silently drops its arguments, so it opens the GUI and sits there waiting
+instead of running your script — which looks exactly like a hang.
+
+The walkthrough above is still worth reading once: it is the checklist for
+verifying a project, and the troubleshooting table at the end is where you will
+end up when something misbehaves on the bench.
 
 ---
 
