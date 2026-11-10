@@ -1,0 +1,13 @@
+/* Copy to config.h and fill in. config.h is gitignored — never commit real keys. */
+#pragma once
+
+#define WIFI_SSID        "your-ssid"
+#define WIFI_PASSWORD    "your-password"
+
+/* From your device page on netpie.io */
+#define NETPIE_CLIENT_ID "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+#define NETPIE_TOKEN     "your-token"
+#define NETPIE_SECRET    "your-secret"
+
+#define NETPIE_HOST      "mqtt.netpie.io"
+#define NETPIE_PORT      1883

@@ -1,0 +1,28 @@
+# macOS
+.DS_Store
+
+# Secrets — never commit WiFi or NETPIE credentials
+esp32/config.h
+**/secrets.h
+.env
+.env.local
+
+# STM32CubeIDE build output
+stm32/**/Debug/
+stm32/**/Release/
+*.o
+*.d
+*.su
+*.map
+*.elf
+*.bin
+*.list
+
+# PlatformIO / Arduino
+esp32/.pio/
+esp32/build/
+
+# Node / Next.js
+web/node_modules/
+web/.next/
+web/out/
