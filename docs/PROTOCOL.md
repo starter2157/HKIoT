@@ -1,7 +1,11 @@
 # STM32 ↔ ESP32 serial protocol
 
-**Version 1.0.** Agree on this before writing either side. Both halves can then be
-built in parallel and tested alone against a serial terminal.
+**Version 2.0 — parcel box.** Agree on this before writing either side. Both halves
+can then be built in parallel and tested alone against a serial terminal.
+
+> v1.0 carried the equipment monitor's tilt and vibration fields. v2.0 replaces
+> the message contents; the framing, checksum and MQTT topics are unchanged, and
+> the ESP32 bridge needed no change because it translates fields generically.
 
 ## Link
 
@@ -36,48 +40,82 @@ Lines are at most 120 characters.
 
 | Key | Unit | Meaning |
 |---|---|---|
-| `t` | °C | temperature, 1 decimal |
+| `st` | — | lock state: `LOCKED`, `UNLOCKED`, `OPEN` or `ALARM` |
+| `parcel` | 0/1 | a parcel is in the box |
+| `dist` | cm | ultrasonic distance to the floor, 1 decimal; `-1.0` = no echo |
+| `light` | % | light inside the box, 0-100 |
+| `door` | 0/1 | door open (light held above the threshold for 1.5 s) |
+| `lock` | 0/1 | latch engaged |
+| `alarm` | 0/1 | tamper alarm raised |
+| `mute` | 0/1 | alarm raised but silenced |
+| `hot` | 0/1 | inside temperature over 35 °C |
+| `t` | °C | temperature inside the box, 1 decimal |
 | `h` | %RH | relative humidity, integer |
-| `pitch` | degrees | from accelerometer |
-| `roll` | degrees | from accelerometer |
-| `vib` | g | vibration magnitude, `abs(‖a‖ − 1 g)`, filtered |
-| `alarm` | 0/1 | alarm state machine output |
-| `relay` | 0/1 | relay state as actually driven |
 
 ```
-#D,t=24.5,h=61,pitch=1.2,roll=-0.6,vib=0.03,alarm=0,relay=1*71
+#D,st=LOCKED,parcel=1,dist=15.2,light=8,door=0,lock=1,alarm=0,mute=0,hot=0,t=31.0,h=55*11
+#D,st=ALARM,parcel=0,dist=-1.0,light=92,door=1,lock=1,alarm=1,mute=0,hot=0,t=-0.5,h=40*7E
 ```
 
-`relay` is reported back so the dashboard shows the **actual** state rather than
-the last state it asked for. If a command is lost, the UI self-corrects within a second.
+Everything is reported as the box *is*, not as it was asked to be, so the
+dashboard self-corrects within a second if a command is lost.
+
+### `E` — event, STM32 → ESP32, the moment it happens
+
+| `ev` | When |
+|---|---|
+| `delivered` | a parcel appeared in a shut box |
+| `picked_up` | the parcel is gone, judged once the door is shut again |
+| `tamper` | the door opened while locked |
+| `silenced` | the alarm was silenced, from the dashboard or the USER button |
+| `unlocked` | the owner released the latch |
+| `opened` | the door opened while unlocked |
+| `locked` | the box locked itself or was locked |
+| `hot` | the inside crossed 35 °C |
+| `calibrated` | the empty-box distance was (re)measured |
+
+```
+#E,ev=delivered*23
+```
+
+Names are `[a-z_]`, at most 24 characters; the encoder refuses anything else, so
+an event name can never smuggle a `,` or `*` into a frame. The STM32 has no clock,
+so the receiver stamps the time of arrival.
 
 ### `C` — command, ESP32 → STM32, on demand
 
 | Key | Meaning |
 |---|---|
-| `relay` | `0`/`1` — force the relay. Only honoured in manual mode. |
-| `mode` | `auto` (threshold-driven) or `manual` (dashboard-driven) |
-| `sp` | setpoint in °C for auto mode |
+| `unlock` | `1` — release the latch (from `LOCKED`, or stand down an `ALARM`) |
+| `lock` | `1` — engage the latch (only from `UNLOCKED`; an open door relocks by itself) |
+| `silence` | `1` — stop the alarm sounding |
+| `ldr_th` | `0`-`100` — light % above which the door counts as open |
+| `cal` | `1` — re-measure the empty-box distance (box empty, door shut) |
 
-Keys are optional; send only what changes.
+Keys are optional; send only what you want done. A flag key is honoured only as
+exactly `1`, and an out-of-range `ldr_th` is dropped.
 
 ```
-#C,relay=1,mode=manual*08
-#C,mode=auto,sp=28.0*58
+#C,unlock=1*73
+#C,silence=1*18
+#C,ldr_th=45*6A
+#C,cal=1*0D
 ```
 
-### `S` — status, STM32 → ESP32, on boot and every 60 s
+### `S` — status, STM32 → ESP32, at boot, every 60 s, and after a settings change
 
 | Key | Meaning |
 |---|---|
 | `fw` | firmware version |
 | `up` | uptime in seconds |
+| `ldr_th` | current door-open threshold, % |
+| `empty` | calibrated empty-box distance, cm; `-1.0` until measured |
 
 ```
-#S,fw=0.1.0,up=1423*72
+#S,fw=0.2.0,up=1423,ldr_th=50,empty=25.0*21
 ```
 
-Lets the dashboard show "device last seen" and detect a silent STM32.
+Lets the dashboard show the calibration and detect a silent STM32.
 
 ## Checksum reference
 
@@ -127,11 +165,13 @@ the uplink. Neither half needs the other to make progress.
 
 ## MQTT mapping (ESP32 → NETPIE)
 
-The ESP32 converts a verified `D` frame to JSON and publishes it:
+The ESP32 converts every verified frame to flat JSON, tagged with its type, and
+publishes it:
 
 ```json
-{ "t": 24.5, "h": 61, "pitch": 1.2, "roll": -0.6,
-  "vib": 0.03, "alarm": 0, "relay": 1 }
+{ "type": "D", "st": "LOCKED", "parcel": 1, "dist": 15.2, "light": 8, "door": 0,
+  "lock": 1, "alarm": 0, "mute": 0, "hot": 0, "t": 31.0, "h": 55 }
+{ "type": "E", "ev": "delivered" }
 ```
 
 | Direction | Topic |

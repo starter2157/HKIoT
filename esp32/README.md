@@ -48,8 +48,8 @@ at the top of `esp32.ino`; any free GPIO works.
 
 | Direction | Topic | Payload |
 |---|---|---|
-| publish | `@msg/data` | `{"type":"D","t":24.5,"h":61,...}` |
-| subscribe | `@msg/cmd` | `{"relay":1}`, `{"mode":"manual"}`, `{"sp":28}` |
+| publish | `@msg/data` | `{"type":"D","st":"LOCKED","parcel":1,...}`, `{"type":"E","ev":"delivered"}` |
+| subscribe | `@msg/cmd` | `{"unlock":1}`, `{"lock":1}`, `{"silence":1}`, `{"ldr_th":45}`, `{"cal":1}` |
 
 Telemetry goes to a **Message API** topic, not the device shadow. NETPIE's free
 tier allows 500,000 shadow writes a month — at 1 Hz that is spent in under six
@@ -95,5 +95,5 @@ the downlink without NETPIE, publish to `@msg/cmd` from any MQTT client, or send
 a frame straight down the UART from a USB-serial adapter:
 
 ```
-#C,relay=1,mode=manual*08
+#C,unlock=1*73
 ```

@@ -49,7 +49,7 @@ Group and give each viewer its own keys.
 | | |
 |---|---|
 | subscribe | `@msg/data` — live telemetry from the ESP32 |
-| publish | `@msg/cmd` — `{"relay":1}`, `{"mode":"manual"}`, `{"sp":28}` |
+| publish | `@msg/cmd` — `{"unlock":1}`, `{"lock":1}`, `{"silence":1}`, `{"ldr_th":45}`, `{"cal":1}` |
 
 Both devices must be in the **same NETPIE Group** — being in the same project
 is not enough. In the portal: **Group → Create**, open the group, **Manage
@@ -72,11 +72,15 @@ Worth being able to defend these in the demo:
 - **Status never rides on colour alone.** Every state carries an icon and a
   worded headline, so it survives colourblindness, greyscale print and
   forced-colours mode.
-- **One hero figure.** Temperature leads; everything else is secondary. A page
-  where five numbers are all the biggest thing has no hierarchy at all.
-- **The relay tile shows what the device reports, not what was last clicked.**
+- **One hero.** "Is there a parcel?" leads; everything else is secondary. A page
+  where five things are all the biggest thing has no hierarchy at all. The trace
+  beside it is the distance reading, so a delivery shows as a step down.
+- **Buttons follow what the box reports, not what was last clicked.** Unlock is
+  only live while the box says it is locked, Silence only while it is sounding.
   If a command is lost the display corrects itself within a second, so a button
   never lies about the state of the hardware.
+- **Events are a log, not a reading.** `E` frames go into the list with the time
+  they arrived — the STM32 has no clock — and never overwrite the box's state.
 - **A table view** sits behind a disclosure at the bottom — the accessibility
   relief channel, and the fastest way to read exact values during a demo.
 - Sparklines are single-series, so they carry no legend: the tile label names
