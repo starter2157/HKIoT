@@ -157,21 +157,19 @@ button:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
 
   <article class="card" data-part="sonar" tabindex="0">
     <p class="step">ขั้น 3</p>
-    <h2>HY-SRF05 + ตัวแบ่งแรงดัน Echo</h2>
-    <svg class="mini" viewBox="0 0 380 110" role="img" aria-label="Echo ผ่าน 1 กิโลโอห์มไปจุดกลาง, จุดกลางผ่าน 2 กิโลโอห์มลง GND, จุดกลางไปขา D10">
-      <text x="6" y="50">Echo <tspan class="s">5V</tspan></text><path class="w ws" d="M70 46H100M156 46H250M306 46H326M210 46V82"/>
-      <rect class="r" x="100" y="36" width="56" height="20" rx="3"/><text class="c" x="128" y="30">1 kΩ</text>
-      <rect class="r" x="250" y="36" width="56" height="20" rx="3"/><text class="c" x="278" y="30">2 kΩ</text>
-      <circle class="dot" cx="210" cy="46" r="3.5"/><text x="332" y="50">GND</text>
-      <text class="tsig c" x="210" y="100">D10 (PB6) · ≈3.3V</text>
+    <h2>HY-SRF05 อัลตราโซนิก</h2>
+    <svg class="mini" viewBox="0 0 380 110" role="img" aria-label="ขา Echo ต่อตรงเข้าขา D10 ซึ่งเป็น PB6 ที่ทนแรงดัน 5 โวลต์">
+      <text x="6" y="50">Echo <tspan class="s">5V</tspan></text><path class="w ws" d="M70 46H262"/>
+      <circle class="dot" cx="262" cy="46" r="3.5"/><text class="tsig" x="272" y="50">D10 (PB6)</text>
+      <text class="c s" x="166" y="84">PB6 เป็นขา FT ทน 5V ต่อตรงได้</text>
     </svg>
     <table class="stack"><thead><tr><th>ขา</th><th>ต่อไปที่</th><th>บนบอร์ด</th></tr></thead><tbody>
       <tr><td>VCC / GND</td><td>แถวไฟ 5V / แถว GND</td><td></td></tr>
       <tr><td>Trig</td><td>PB10</td><td class="mono">D6 · CN9</td></tr>
-      <tr><td>Echo</td><td>ผ่านตัวแบ่ง → PB6 (TIM4)</td><td class="mono">D10 · CN5</td></tr>
+      <tr><td>Echo</td><td>ต่อตรง → PB6 (TIM4)</td><td class="mono">D10 · CN5</td></tr>
       <tr><td>OUT</td><td>ไม่ต้องต่อ</td><td></td></tr>
     </tbody></table>
-    <p class="note">ไม่มี 2 kΩ ใช้ 1 kΩ สองตัวต่ออนุกรม คอนโซลแสดง <code>dist=</code> เป็นซม. ถ้าเป็น <code>-1.0</code> ตลอด ให้ตรวจตัวแบ่งแรงดันและขา D10</p>
+    <p class="note">PB6 ทน 5V เฉพาะตอนเป็น timer/digital input ตามที่ตั้งใน CubeMX ขาอื่นไม่ได้ทนทุกขา อย่าย้าย Echo ไปขาอื่น ถ้าอยากเผื่อความปลอดภัย ใส่ตัวแบ่งแรงดัน 1 kΩ / 2 kΩ คั่นได้ (ไม่บังคับ) คอนโซลแสดง <code>dist=</code> เป็นซม. ถ้าเป็น <code>-1.0</code> ตลอด ให้ตรวจสาย Trig/Echo และขา D6/D10</p>
   </article>
 
   <article class="card" data-part="ldr" tabindex="0">
@@ -262,7 +260,7 @@ button:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
   <ul class="checks" id="checks">
     <li><label><input type="checkbox" data-k="gnd"><span>GND ของ Nucleo, Arduino, ESP32 และอุปกรณ์ทุกตัวต่อรวมกัน</span></label></li>
     <li><label><input type="checkbox" data-k="5v"><span>ขา 5V ของ Arduino <strong>ไม่ได้</strong>ต่อกับขา 5V ของ Nucleo</span></label></li>
-    <li><label><input type="checkbox" data-k="echo"><span>Echo ผ่านตัวแบ่งแรงดันก่อนเข้า D10</span></label></li>
+    <li><label><input type="checkbox" data-k="echo"><span>Echo เข้า D10 (PB6 ทน 5V) ไม่ใช่ขาอื่น</span></label></li>
     <li><label><input type="checkbox" data-k="3v3"><span>DHT11 และ LDR ใช้ 3V3 ไม่ใช่ 5V</span></label></li>
     <li><label><input type="checkbox" data-k="esp"><span>สาย ESP32 ไขว้: D8 → GPIO18 และ D2 ← GPIO17</span></label></li>
     <li><label><input type="checkbox" data-k="free"><span>ไม่มีสายต่อขา D0, D1, D3</span></label></li>
@@ -275,7 +273,7 @@ button:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
 {
 const L=[['NC'],['IOREF'],['RESET'],['3V3','v33','3V3 → แถวไฟ 3V3 (DHT11 · LDR)','power'],['5V','x','5V ✕ ปล่อยว่าง — 5V มาจาก Arduino','power'],['GND','gnd','GND → แถว GND รวม','power'],['GND'],['VIN']];
 const A=[['A0','sig','LDR · วงจรแบ่งแรงดัน','ldr'],['A1'],['A2'],['A3'],['A4'],['A5','sig','Relay S','relay']];
-const R5=[['D15'],['D14'],['AREF'],['GND'],['D13'],['D12','sig','Servo กลอน · สายส้ม','servo'],['D11','sig','Servo ธง · สายส้ม','servo'],['D10','sig','HY-SRF05 Echo · ผ่านตัวแบ่ง','sonar'],['D9'],['D8','sig','ESP32 GPIO18 (RX)','esp']];
+const R5=[['D15'],['D14'],['AREF'],['GND'],['D13'],['D12','sig','Servo กลอน · สายส้ม','servo'],['D11','sig','Servo ธง · สายส้ม','servo'],['D10','sig','HY-SRF05 Echo · ต่อตรง (ทน 5V)','sonar'],['D9'],['D8','sig','ESP32 GPIO18 (RX)','esp']];
 const R9=[['D7','sig','DHT11 S','dht'],['D6','sig','HY-SRF05 Trig','sonar'],['D5','sig','LED + · ผ่าน 330 Ω','led'],['D4','sig','Buzzer · ขา B ผ่าน 1 kΩ','buzzer'],['D3','x','ห้ามใช้ — SWO'],['D2','sig','ESP32 GPIO17 (TX)','esp'],['D1','x','ห้ามใช้ — คอนโซล'],['D0','x','ห้ามใช้ — คอนโซล']];
 const P=24;
 const pin=(left,y,[name,kind,text,part])=>{

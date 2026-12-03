@@ -6,8 +6,10 @@
  * pulse width in microseconds with no software timing involved. Distance is
  * width / 58 cm, the round trip at the speed of sound.
  *
- * The echo pin outputs 5 V. It must reach the STM32 through a divider — see
- * docs/SETUP.md § 2.3.
+ * The echo pin outputs 5 V. PB6 is a 5 V-tolerant (FT) pin on the F411
+ * (DS10314, Table 8) while it is a digital or timer input, so the echo can be
+ * wired straight to D10; a divider is optional. Not every pin is FT — check
+ * the datasheet before moving it. See docs/SETUP.md § 2.3.
  */
 #ifndef ULTRASONIC_H
 #define ULTRASONIC_H
