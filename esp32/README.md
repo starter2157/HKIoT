@@ -83,7 +83,7 @@ each one's output to the other — 52 checks that the two implementations of the
 protocol agree on framing, checksums, field parsing and corruption rejection.
 
 **This stays red until the STM32 side exists.** `proto.c` has not been written
-yet (see `docs/CUBEMX.md`), so the interop test has nothing to compare against.
+yet (see `docs/SETUP.md`), so the interop test has nothing to compare against.
 When it passes, the two halves provably agree — which is the failure mode worth
 guarding against here: two correct-looking implementations of one document that
 differ in a single detail, discovered only once the boards are wired together.

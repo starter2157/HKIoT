@@ -1,48 +1,57 @@
-# Smart Equipment Monitor
+# Smart Parcel Box
 
 Final project — **2110366 Embedded System Laboratory**, Chulalongkorn University, 2026/1
 Group: **HKT สาขา Native สาทร**
 
-> Working title. Rename here and in `docs/REPORT.md` once the team agrees.
+A parcel box that knows when a delivery arrives, locks itself, sounds an alarm if
+it is forced open, and unlocks from a phone — and keeps raising the alarm even
+with the internet down, because every decision is made on the STM32.
 
-An IoT node that logs temperature, humidity and motion to the cloud, raises an alarm
-on abnormal vibration or tilt, and switches a load through a relay — either
-automatically from a threshold or remotely from the dashboard.
+> The project began as an equipment monitor built around an MPU6050. That sensor
+> did not work on the bench, so the design moved to the parcel box; the protocol,
+> ESP32 bridge, NETPIE setup and dashboard plumbing carried over unchanged.
+
+**Setup, wiring, dashboard and box assembly (Thai): [docs/SETUP.md](docs/SETUP.md)**
 
 ## Architecture
 
 ```
-  MPU6050 ──I²C1──┐
-  DHT11   ──1-wire┤   STM32F411RE  ──USART1──  ESP32-S3  ──WiFi──  NETPIE  ──MQTT──  web
-  Relay   ──GPIO──┘   sense+process              bridge             broker          dashboard
-                            │
-                         USART2 ──► ST-LINK VCP (debug console)
+  HY-SRF05 ──TIM4──┐                       ┌──► Servo ×2 (latch, flag)  TIM3
+  LDR ───────ADC1──┤   STM32F411RE         ├──► Buzzer, status LED      GPIO
+  DHT11 ─────TIM1──┘   sense + decide ─────┴──► Relay → USB light       GPIO
+                            │ USART1
+                            ▼
+                        ESP32-S3 ──WiFi──► NETPIE ──MQTT──► web dashboard
 ```
 
-The STM32 owns all real-time work: sampling, filtering, the alarm state machine and
-relay actuation. The ESP32 is **only** transport — it parses a line, publishes JSON,
+The STM32 owns all real-time work: sampling, the parcel and lock state machine,
+and every actuator. The ESP32 is **only** transport — it parses a line, publishes JSON,
 subscribes to commands and forwards them. Keeping that boundary sharp is what makes
 each half testable on its own.
 
 ## Hardware
 
-| Part | MCV list no. | Interface |
+| Part | Role | Interface |
 |---|---|---|
-| STM32 NUCLEO-F411RE | — | — |
-| ESP32-S3 NodeMCU | — | — |
-| MPU6050 gyro/accelerometer (GY-521) | 42 | I²C |
-| KY-015 temperature + humidity (DHT11) | 13 | single-wire |
-| KY-019 5 V relay | 17 | GPIO |
+| STM32 NUCLEO-F411RE | decisions, sensing, actuation | — |
+| ESP32-S3 | WiFi bridge to NETPIE | USART1 |
+| HY-SRF05 ultrasonic | parcel present / absent | TIM4 PWM input |
+| LDR | door opened (light inside the box) | ADC1 |
+| KY-015 DHT11 | temperature and humidity inside the box | TIM1 input capture |
+| Micro servo ×2 | door latch, "parcel waiting" flag | TIM3 PWM |
+| Buzzer | delivery chirp, tamper alarm | GPIO |
+| Status LED | locked / unlocked | GPIO |
+| KY-019 relay + USB light | alarm beacon | GPIO |
 
-Wiring and pin assignments: [docs/HARDWARE.md](docs/HARDWARE.md)
+Wiring and pin assignments: [docs/SETUP.md § 2](docs/SETUP.md#2-การต่อวงจร-wiring)
 
 ## Repository layout
 
 ```
-EquipmentMonitor/   STM32CubeIDE project — peripherals configured, firmware to write
+EquipmentMonitor/   STM32CubeIDE project
 esp32/     ESP32-S3 firmware — UART bridge, WiFi, MQTT to NETPIE
 web/       dashboard (Next.js, deployed on Vercel)
-docs/      protocol spec, hardware notes, report, weekly progress log
+docs/      setup guide, protocol spec, report, weekly progress log
 tests/     host-side unit tests for the hardware-independent firmware
 ```
 
@@ -53,8 +62,7 @@ Run the firmware tests with `make -C tests` — no board required.
 | | |
 |---|---|
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | STM32 ↔ ESP32 serial protocol — **read before writing either side** |
-| [docs/CUBEMX.md](docs/CUBEMX.md) | creating the STM32 project, click by click |
-| [docs/HARDWARE.md](docs/HARDWARE.md) | pin map, wiring, power and safety notes |
+| [docs/SETUP.md](docs/SETUP.md) | STM32 setup, wiring, dashboard setup, box assembly (Thai) |
 | [docs/REPORT.md](docs/REPORT.md) | final report, written as we go |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | weekly progress log (submitted on MCV) |
 
@@ -62,7 +70,7 @@ Run the firmware tests with `make -C tests` — no board required.
 
 Each sub-project has its own README:
 
-- [docs/CUBEMX.md](docs/CUBEMX.md) — the STM32 project does not exist yet; this builds it
+- [docs/SETUP.md](docs/SETUP.md) — start here
 - [esp32/README.md](esp32/README.md)
 - [web/README.md](web/README.md)
 
