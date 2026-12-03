@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parcel Box Wiring</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500&family=IBM+Plex+Sans+Thai:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a bench reference — exact, calm, nothing decorative.
+   IDEA: the wiring sheet pinned above the workbench.
+   PICTURE: the Nucleo's four headers, every used pin coloured by its job and called out to its part.
+   COLOUR and TYPE: white sheet, near-black ink; wire colours are the only hues. Plex Sans Thai, Plex Mono for pins.
+   LAYOUT: board figure first, then one card per part in bring-up order, then the pre-power checklist. */
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#121417);--ink:light-dark(#14161a,#e8e9ec);--muted:light-dark(#5b606a,#9aa0aa);
+  --rule:light-dark(#e3e5e9,#2a2e35);--pcb:light-dark(#f3f5f7,#1b1f25);--hdr:light-dark(#2b2f36,#08090b);
+  --v5:light-dark(#d23a2e,#ff6b5e);--v3:light-dark(#d97b12,#f2a54a);--sig:light-dark(#2160c4,#74a2f2);
+  --gnd:var(--ink);--x:light-dark(#a3a8b1,#5c626c);--card:light-dark(#fafbfc,#171a1f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "IBM Plex Sans Thai",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px);max-width:1240px;margin:0 auto}
+h1{font-size:clamp(30px,4vw,44px);line-height:1.1;margin:0 0 10px;font-weight:600;text-wrap:balance}
+h2{font-size:20px;margin:0 0 6px;font-weight:600}
+p{margin:0 0 12px;max-width:70ch}
+.lede{color:var(--muted)}
+.legend{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:18px;padding:0;list-style:none;font-size:14px}
+.legend li{display:flex;align-items:center;gap:8px}
+.legend i{width:26px;height:4px;border-radius:2px;display:inline-block}
+.mono,.silk,code{font-family:"IBM Plex Mono",ui-monospace,monospace}
+code{font-size:.92em;overflow-wrap:anywhere}
+/* board figure */
+.scroll{overflow-x:auto}
+figure{margin:0}
+#board{display:block;width:100%;min-width:760px;height:auto}
+figcaption{font-size:14px;color:var(--muted);margin-top:10px}
+.pcb{fill:var(--pcb);stroke:var(--rule);stroke-width:1.5}
+.hdr{fill:var(--hdr)}
+.hole{fill:#c7ccd4;stroke:none}
+.silk{font-size:10.5px;fill:var(--muted)}
+.call line{stroke-width:2}.call text{font-size:13px;fill:var(--ink)}
+.call.sig line,.call.sig circle{stroke:var(--sig);fill:var(--sig)}.call.sig .hole{fill:var(--sig)}
+.call.v33 line,.call.v33 circle{stroke:var(--v3);fill:var(--v3)}.call.v33 .hole{fill:var(--v3)}
+.call.gnd line,.call.gnd circle{stroke:var(--gnd);fill:var(--gnd)}.call.gnd .hole{fill:var(--gnd)}
+.call.x line,.call.x circle{stroke:var(--x);fill:var(--x);stroke-dasharray:3 3}.call.x text{fill:var(--muted)}.call.x .hole{fill:var(--x)}
+.call{cursor:pointer;transition:opacity .2s}
+.call.dim{opacity:.18}.call.on text{font-weight:600}.call.on line{stroke-width:3.5}
+.chip{font-size:11px;fill:var(--muted)}
+/* cards */
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--rule);border-radius:10px;padding:20px 22px;outline:none;transition:border-color .2s,box-shadow .2s}
+.card.on,.card:focus-visible{border-color:var(--sig);box-shadow:0 0 0 3px color-mix(in srgb,var(--sig) 22%,transparent)}
+.step{font-size:13px;color:var(--muted)}
+.mini{display:block;width:100%;max-width:400px;height:auto;margin:10px 0 14px;color:var(--ink)}
+.mini .box{fill:none;stroke:currentColor;stroke-width:1.5}
+.mini .w{fill:none;stroke-width:2.2}.mini .w5{stroke:var(--v5)}.mini .w3{stroke:var(--v3)}.mini .wg{stroke:var(--gnd)}.mini .ws{stroke:var(--sig)}
+.mini .r{fill:var(--bg);stroke:currentColor;stroke-width:1.5}
+.mini text{font-size:12px;fill:currentColor}.mini .s{font-size:10.5px;fill:var(--muted)}.mini .c{text-anchor:middle}.mini .e{text-anchor:end}
+.mini .tsig{fill:var(--sig)}.mini .t5{fill:var(--v5)}.mini .t3{fill:var(--v3)}
+.mini .dot{fill:currentColor}
+table{width:100%;border-collapse:collapse;font-size:14.5px}
+th,td{text-align:start;padding:7px 8px 7px 0;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--muted);font-size:13px}
+td:last-child{white-space:nowrap}
+.note{font-size:14px;color:var(--muted);margin:12px 0 0}
+.warn{color:var(--v5);font-weight:600}
+/* checklist */
+.checks{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:4px}
+.checks label{display:flex;gap:12px;align-items:center;min-height:44px;cursor:pointer;padding:4px 0;border-bottom:1px solid var(--rule)}
+.checks input{width:20px;height:20px;accent-color:var(--sig);flex:none}
+.checks input:checked+span{color:var(--muted);text-decoration:line-through}
+button{font:inherit;font-size:14px;padding:10px 16px;min-height:44px;border:1px solid var(--rule);background:var(--card);color:var(--ink);border-radius:8px;cursor:pointer;margin-top:12px}
+button:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start;white-space:normal}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;color:var(--muted)}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header class="band">
+  <h1>การต่อวงจร Smart Parcel Box</h1>
+  <p class="lede">ทุกสายที่ออกจาก NUCLEO-F411RE ตรงกับ firmware และ CubeMX ที่ตั้งไว้แล้ว ชี้ที่การ์ดด้านล่างเพื่อไฮไลต์ขาของอุปกรณ์นั้นบนบอร์ด หรือกดที่ป้ายบนบอร์ดเพื่อไปที่การ์ด</p>
+  <ul class="legend" aria-label="ความหมายของสี">
+    <li><i style="background:var(--v5)"></i>5V จาก Arduino</li>
+    <li><i style="background:var(--v3)"></i>3V3 จาก Nucleo</li>
+    <li><i style="background:var(--gnd)"></i>GND รวม</li>
+    <li><i style="background:var(--sig)"></i>สัญญาณ</li>
+    <li><i style="background:var(--x)"></i>ห้ามต่อ / ห้ามใช้</li>
+  </ul>
+</header>
+
+<section class="band" style="padding-top:0">
+  <figure>
+    <div class="scroll"><svg id="board" viewBox="0 0 960 620" role="img" aria-label="ขาที่ใช้บน NUCLEO-F411RE: ฝั่งซ้าย 3V3, GND, A0 LDR, A5 relay; ฝั่งขวา D12 และ D11 servo, D10 และ D6 HY-SRF05, D8 และ D2 ESP32, D7 DHT11, D5 LED, D4 buzzer; ห้ามใช้ D0 D1 D3 และห้ามต่อขา 5V"></svg></div>
+    <figcaption>มองจากด้านบน ช่อง USB ของ ST-LINK อยู่ด้านบน ป้ายชื่อขาบนบอร์ดจริง (ตัวหนังสือขาวข้างหัวต่อ) ใช้ยืนยันได้ทุกขา บนมือถือเลื่อนรูปไปทางซ้าย–ขวาได้</figcaption>
+  </figure>
+</section>
+
+<section class="band grid" style="padding-top:0" aria-label="การต่อทีละอุปกรณ์ เรียงตามลำดับทดสอบ">
+
+  <article class="card" data-part="power" tabindex="0">
+    <p class="step">ขั้น 0 · ก่อนต่ออย่างอื่น</p>
+    <h2>ไฟเลี้ยงและ GND</h2>
+    <svg class="mini" viewBox="0 0 380 170" role="img" aria-label="Arduino 5V ไปแถวไฟ 5V, Nucleo 3V3 ไปแถวไฟ 3V3, GND ทั้งสองบอร์ดไปแถว GND, ขา 5V ของ Nucleo ไม่ต่อ">
+      <rect class="box" x="8" y="14" width="96" height="52" rx="6"/><text class="c" x="56" y="36">Arduino</text><text class="s c" x="56" y="54">USB · ไฟอย่างเดียว</text>
+      <rect class="box" x="8" y="98" width="96" height="62" rx="6"/><text class="c" x="56" y="124">Nucleo</text><text class="s c" x="56" y="142">ST-LINK USB</text>
+      <path class="w w5" d="M104 30H372"/><text class="t5 e" x="372" y="22">5V → servo ×2 · relay · HY-SRF05 · buzzer</text>
+      <path class="w wg" d="M120 86H372M104 52H140V86M104 112H150V86"/><circle class="dot" cx="140" cy="86" r="3.5"/><circle class="dot" cx="150" cy="86" r="3.5"/><text class="e" x="372" y="78">GND → ทุกอุปกรณ์ + ESP32</text>
+      <path class="w w3" d="M104 146H372"/><text class="t3 e" x="372" y="138">3V3 → DHT11 · LDR</text>
+      <path class="w" stroke="var(--x)" stroke-dasharray="3 3" d="M104 129H120"/><text class="s" x="126" y="133">✕ 5V ของ Nucleo ห้ามต่อ</text>
+    </svg>
+    <table class="stack"><thead><tr><th>จาก</th><th>ไปที่</th></tr></thead><tbody>
+      <tr><td>Arduino <span class="mono">5V</span></td><td>แถวไฟ 5V</td></tr>
+      <tr><td>Nucleo <span class="mono">3V3</span> (CN6)</td><td>แถวไฟ 3V3</td></tr>
+      <tr><td>Nucleo <span class="mono">GND</span> + Arduino <span class="mono">GND</span></td><td>แถว GND</td></tr>
+      <tr><td>Nucleo <span class="mono">5V</span> (CN6)</td><td>ปล่อยว่าง</td></tr>
+    </tbody></table>
+    <p class="note"><span class="warn">ห้ามต่อ 5V ของ Arduino เข้ากับ 5V ของ Nucleo</span> — แหล่งไฟสองแหล่งจะชนกัน ต่อรวมเฉพาะ GND Arduino ไม่ต้องอัปโหลดโค้ด ใช้เป็นแหล่งไฟเท่านั้น</p>
+  </article>
+
+  <article class="card" data-part="relay" tabindex="0">
+    <p class="step">ขั้น 1 · ทดสอบ relay ก่อน (พิสูจน์สายและขั้ว)</p>
+    <h2>Relay KY-019 + ไฟ USB</h2>
+    <svg class="mini" viewBox="0 0 400 150" role="img" aria-label="Relay: S ไป A5, + ไป 5V, − ไป GND; COM ต่อสายแดงจากหัวชาร์จ, NO ต่อสายแดงไปไฟ USB, สายดำต่อตรง">
+      <rect class="box" x="150" y="30" width="100" height="94" rx="6"/><text class="c" x="200" y="50">KY-019</text>
+      <path class="w ws" d="M100 64H150"/><text class="tsig e" x="96" y="68">A5 (PC0)</text><text class="s" x="156" y="68">S</text>
+      <path class="w w5" d="M100 88H150"/><text class="t5 e" x="96" y="92">5V</text><text class="s" x="156" y="92">+</text>
+      <path class="w wg" d="M100 112H150"/><text class="e" x="96" y="116">GND</text><text class="s" x="156" y="116">−</text>
+      <text class="s e" x="244" y="68">COM</text><text class="s e" x="244" y="102">NO</text>
+      <path class="w w5" d="M250 64H288V36H302"/><path class="w w5" d="M250 98H288V116H302"/>
+      <rect class="box" x="302" y="20" width="88" height="30" rx="5"/><text class="c" x="346" y="40">หัวชาร์จ USB</text>
+      <rect class="box" x="302" y="102" width="88" height="30" rx="5"/><text class="c" x="346" y="122">ไฟ USB</text>
+      <path class="w wg" d="M390 30H397V120H390"/>
+    </svg>
+    <table class="stack"><thead><tr><th>ขา relay</th><th>ต่อไปที่</th><th>บนบอร์ด</th></tr></thead><tbody>
+      <tr><td>S</td><td>PC0</td><td class="mono">A5 · CN8</td></tr>
+      <tr><td>กลาง (+)</td><td>แถวไฟ 5V</td><td></td></tr>
+      <tr><td>−</td><td>แถว GND</td><td></td></tr>
+      <tr><td>COM / NO</td><td>ตัดเฉพาะสายแดงของสาย USB</td><td></td></tr>
+    </tbody></table>
+    <p class="note">ไฟติด/ดับกลับด้าน = relay แบบ active-low → แก้ <code>RELAY_ACTIVE_LOW</code> เป็น 1 ใน <code>app.c</code> ถ้า relay ไม่ทำงานทั้งที่ขา A5 วัดได้ 3.3V ให้ขับผ่านทรานซิสเตอร์แบบ buzzer</p>
+  </article>
+
+  <article class="card" data-part="servo" tabindex="0">
+    <p class="step">ขั้น 2</p>
+    <h2>Servo ×2 — กลอน และธง</h2>
+    <table class="stack"><thead><tr><th>สาย</th><th>ต่อไปที่</th><th>บนบอร์ด</th></tr></thead><tbody>
+      <tr><td>Servo กลอน · ส้ม</td><td>PA6 (TIM3 CH1)</td><td class="mono">D12 · CN5</td></tr>
+      <tr><td>Servo ธง · ส้ม</td><td>PA7 (TIM3 CH2)</td><td class="mono">D11 · CN5</td></tr>
+      <tr><td>ทั้งสองตัว · แดง</td><td>แถวไฟ 5V</td><td></td></tr>
+      <tr><td>ทั้งสองตัว · น้ำตาล</td><td>แถว GND</td><td></td></tr>
+    </tbody></table>
+    <p class="note">firmware ขยับ servo ทีละตัว ห่างกัน 0.3 วินาที เพื่อไม่ให้กระแสเกินขา 5V ของ Arduino มุมล็อก/ปลดล็อกจริงตั้งใน <code>app.c</code> หลังติด servo เข้ากล่อง</p>
+  </article>
+
+  <article class="card" data-part="sonar" tabindex="0">
+    <p class="step">ขั้น 3</p>
+    <h2>HY-SRF05 + ตัวแบ่งแรงดัน Echo</h2>
+    <svg class="mini" viewBox="0 0 380 110" role="img" aria-label="Echo ผ่าน 1 กิโลโอห์มไปจุดกลาง, จุดกลางผ่าน 2 กิโลโอห์มลง GND, จุดกลางไปขา D10">
+      <text x="6" y="50">Echo <tspan class="s">5V</tspan></text><path class="w ws" d="M70 46H100M156 46H250M306 46H326M210 46V82"/>
+      <rect class="r" x="100" y="36" width="56" height="20" rx="3"/><text class="c" x="128" y="30">1 kΩ</text>
+      <rect class="r" x="250" y="36" width="56" height="20" rx="3"/><text class="c" x="278" y="30">2 kΩ</text>
+      <circle class="dot" cx="210" cy="46" r="3.5"/><text x="332" y="50">GND</text>
+      <text class="tsig c" x="210" y="100">D10 (PB6) · ≈3.3V</text>
+    </svg>
+    <table class="stack"><thead><tr><th>ขา</th><th>ต่อไปที่</th><th>บนบอร์ด</th></tr></thead><tbody>
+      <tr><td>VCC / GND</td><td>แถวไฟ 5V / แถว GND</td><td></td></tr>
+      <tr><td>Trig</td><td>PB10</td><td class="mono">D6 · CN9</td></tr>
+      <tr><td>Echo</td><td>ผ่านตัวแบ่ง → PB6 (TIM4)</td><td class="mono">D10 · CN5</td></tr>
+      <tr><td>OUT</td><td>ไม่ต้องต่อ</td><td></td></tr>
+    </tbody></table>
+    <p class="note">ไม่มี 2 kΩ ใช้ 1 kΩ สองตัวต่ออนุกรม คอนโซลแสดง <code>dist=</code> เป็นซม. ถ้าเป็น <code>-1.0</code> ตลอด ให้ตรวจตัวแบ่งแรงดันและขา D10</p>
+  </article>
+
+  <article class="card" data-part="ldr" tabindex="0">
+    <p class="step">ขั้น 4</p>
+    <h2>LDR — วงจรแบ่งแรงดัน</h2>
+    <svg class="mini" viewBox="0 0 380 110" role="img" aria-label="3V3 ผ่าน LDR ไปจุดกลาง, จุดกลางผ่าน 10 กิโลโอห์มลง GND, จุดกลางไปขา A0">
+      <text class="t3" x="6" y="50">3V3</text><path class="w w3" d="M40 46H80"/><path class="w ws" d="M136 46H240M210 46V82"/><path class="w wg" d="M296 46H326"/>
+      <rect class="r" x="80" y="36" width="56" height="20" rx="10"/><text class="c" x="108" y="74">LDR</text>
+      <path d="M92 8l8 12M106 8l8 12" stroke="currentColor" stroke-width="1.4"/><path d="M100 20l-4-1 2-3zM114 20l-4-1 2-3z" fill="currentColor"/>
+      <rect class="r" x="240" y="36" width="56" height="20" rx="3"/><text class="c" x="268" y="30">10 kΩ</text>
+      <circle class="dot" cx="210" cy="46" r="3.5"/><text x="332" y="50">GND</text>
+      <text class="tsig c" x="210" y="100">A0 (PA0) · ยิ่งสว่าง ค่ายิ่งสูง</text>
+    </svg>
+    <table class="stack"><thead><tr><th>จุด</th><th>ต่อไปที่</th><th>บนบอร์ด</th></tr></thead><tbody>
+      <tr><td>ขา LDR ข้างหนึ่ง</td><td>แถวไฟ 3V3</td><td></td></tr>
+      <tr><td>อีกขา + 10 kΩ</td><td>PA0 (ADC1 IN0)</td><td class="mono">A0 · CN8</td></tr>
+      <tr><td>ปลาย 10 kΩ</td><td>แถว GND</td><td></td></tr>
+    </tbody></table>
+    <p class="note">ติด LDR ในท่อสีดำหันไปทางประตู ไม่หันหาช่องหย่อนพัสดุ</p>
+  </article>
+
+  <article class="card" data-part="dht" tabindex="0">
+    <p class="step">ขั้น 5 · ทดสอบผ่านบนบอร์ดจริงแล้ว</p>
+    <h2>DHT11 (KY-015)</h2>
+    <table class="stack"><thead><tr><th>ขา</th><th>ต่อไปที่</th><th>บนบอร์ด</th></tr></thead><tbody>
+      <tr><td>S</td><td>PA8 (TIM1 CH1)</td><td class="mono">D7 · CN9</td></tr>
+      <tr><td>กลาง</td><td>แถวไฟ 3V3</td><td></td></tr>
+      <tr><td>−</td><td>แถว GND</td><td></td></tr>
+    </tbody></table>
+    <p class="note">ใช้ <strong>3V3</strong> ไม่ใช่ 5V เพราะสายข้อมูลจะมีแรงดันเท่ากับไฟที่เลี้ยง และ PA8 เป็นขา 3.3V โมดูลมี pull-up อยู่แล้ว</p>
+  </article>
+
+  <article class="card" data-part="buzzer" tabindex="0">
+    <p class="step">ขั้น 6</p>
+    <h2>Buzzer — ขับผ่าน NPN</h2>
+    <svg class="mini" viewBox="0 0 400 160" role="img" aria-label="D4 ผ่าน 1 กิโลโอห์มเข้าขา B ของ 2N2222, ขา C ต่อขาลบ buzzer, ขาบวก buzzer ต่อ 5V, ขา E ลง GND">
+      <text class="tsig" x="6" y="94">D4 (PB5)</text><path class="w ws" d="M70 90H100M150 90H205"/>
+      <rect class="r" x="100" y="80" width="50" height="20" rx="3"/><text class="c" x="125" y="74">1 kΩ</text>
+      <circle cx="222" cy="90" r="28" fill="none" stroke="currentColor" stroke-width="1.5"/>
+      <path d="M205 74V106" stroke="currentColor" stroke-width="2.4"/>
+      <path class="w" stroke="currentColor" d="M205 82L232 66V40H290"/><path class="w wg" d="M205 98L232 114V140"/><path d="M228 111l6 5-8 1z" fill="currentColor"/>
+      <text class="s" x="190" y="72">B</text><text class="s" x="238" y="62">C</text><text class="s" x="238" y="124">E</text><text x="240" y="146">GND</text>
+      <rect class="r" x="290" y="28" width="60" height="24" rx="4"/><text class="c" x="320" y="45">Buzzer</text><text class="s" x="282" y="36">−</text>
+      <path class="w w5" d="M320 28V12"/><text class="t5" x="328" y="14">5V (+)</text>
+    </svg>
+    <table class="stack"><thead><tr><th>จุด</th><th>ต่อไปที่</th><th>บนบอร์ด</th></tr></thead><tbody>
+      <tr><td>1 kΩ → ขา B</td><td>PB5</td><td class="mono">D4 · CN9</td></tr>
+      <tr><td>Buzzer +</td><td>แถวไฟ 5V</td><td></td></tr>
+      <tr><td>Buzzer − → ขา C</td><td>2N2222 / BC547</td><td></td></tr>
+      <tr><td>ขา E</td><td>แถว GND</td><td></td></tr>
+    </tbody></table>
+    <p class="note">ทดสอบก่อนว่าเป็น active buzzer: ต่อตรง 5V–GND ถ้าดังต่อเนื่องใช้ได้</p>
+  </article>
+
+  <article class="card" data-part="led" tabindex="0">
+    <p class="step">ขั้น 7</p>
+    <h2>LED สถานะ</h2>
+    <table class="stack"><thead><tr><th>ขา</th><th>ต่อไปที่</th><th>บนบอร์ด</th></tr></thead><tbody>
+      <tr><td>ขายาว (+) ผ่าน 330 Ω</td><td>PB4</td><td class="mono">D5 · CN9</td></tr>
+      <tr><td>ขาสั้น (−)</td><td>แถว GND</td><td></td></tr>
+    </tbody></table>
+    <p class="note">ติด = ล็อกอยู่ · ดับ = ปลดล็อก/เปิด · กะพริบเร็ว = เตือนภัย</p>
+  </article>
+
+  <article class="card" data-part="esp" tabindex="0">
+    <p class="step">ขั้นสุดท้าย · หลังเซ็นเซอร์ทุกตัวผ่านแล้ว</p>
+    <h2>ลิงก์ ESP32-S3 — ต่อไขว้</h2>
+    <svg class="mini" viewBox="0 0 400 130" role="img" aria-label="D8 ซึ่งเป็น TX ของ STM32 ไป GPIO18 ซึ่งเป็น RX ของ ESP32, GPIO17 TX ของ ESP32 ไป D2 RX ของ STM32, GND ต่อกัน">
+      <defs><marker id="ar" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L8 4L0 8z" fill="var(--sig)"/></marker></defs>
+      <rect class="box" x="8" y="18" width="104" height="98" rx="6"/><text class="c" x="60" y="36">Nucleo</text>
+      <rect class="box" x="288" y="18" width="104" height="98" rx="6"/><text class="c" x="340" y="36">ESP32-S3</text>
+      <path class="w ws" d="M112 56H286" marker-end="url(#ar)"/><path class="w ws" d="M288 84H114" marker-end="url(#ar)"/><path class="w wg" d="M112 106H288"/>
+      <text class="s" x="18" y="60">D8 · TX</text><text class="s" x="18" y="88">D2 · RX</text><text class="s" x="18" y="110">GND</text>
+      <text class="s e" x="382" y="60">RX · GPIO18</text><text class="s e" x="382" y="88">TX · GPIO17</text><text class="s e" x="382" y="110">GND</text>
+      <text class="s c" x="200" y="50">ส่ง → รับ</text><text class="s c" x="200" y="78">รับ ← ส่ง</text>
+    </svg>
+    <table class="stack"><thead><tr><th>Nucleo</th><th>ESP32-S3</th></tr></thead><tbody>
+      <tr><td class="mono">D8 · PA9 (TX)</td><td class="mono">GPIO18 (RX)</td></tr>
+      <tr><td class="mono">D2 · PA10 (RX)</td><td class="mono">GPIO17 (TX)</td></tr>
+      <tr><td>GND</td><td>GND</td></tr>
+    </tbody></table>
+    <p class="note">ESP32 รับไฟจาก USB ของตัวเอง ต่อแค่สามเส้นนี้ ต่อตรงไม่ไขว้ = ไม่มีข้อมูลเลย</p>
+  </article>
+</section>
+
+<section class="band" style="padding-top:0">
+  <h2>ตรวจก่อนเสียบไฟทุกครั้ง</h2>
+  <ul class="checks" id="checks">
+    <li><label><input type="checkbox" data-k="gnd"><span>GND ของ Nucleo, Arduino, ESP32 และอุปกรณ์ทุกตัวต่อรวมกัน</span></label></li>
+    <li><label><input type="checkbox" data-k="5v"><span>ขา 5V ของ Arduino <strong>ไม่ได้</strong>ต่อกับขา 5V ของ Nucleo</span></label></li>
+    <li><label><input type="checkbox" data-k="echo"><span>Echo ผ่านตัวแบ่งแรงดันก่อนเข้า D10</span></label></li>
+    <li><label><input type="checkbox" data-k="3v3"><span>DHT11 และ LDR ใช้ 3V3 ไม่ใช่ 5V</span></label></li>
+    <li><label><input type="checkbox" data-k="esp"><span>สาย ESP32 ไขว้: D8 → GPIO18 และ D2 ← GPIO17</span></label></li>
+    <li><label><input type="checkbox" data-k="free"><span>ไม่มีสายต่อขา D0, D1, D3</span></label></li>
+  </ul>
+  <button type="button" id="reset">ล้างเครื่องหมายทั้งหมด</button>
+  <p class="note">รายละเอียดเต็ม: <code>docs/SETUP.md</code> หัวข้อ 2 ในรีโป</p>
+</section>
+
+<script>
+{
+const L=[['NC'],['IOREF'],['RESET'],['3V3','v33','3V3 → แถวไฟ 3V3 (DHT11 · LDR)','power'],['5V','x','5V ✕ ปล่อยว่าง — 5V มาจาก Arduino','power'],['GND','gnd','GND → แถว GND รวม','power'],['GND'],['VIN']];
+const A=[['A0','sig','LDR · วงจรแบ่งแรงดัน','ldr'],['A1'],['A2'],['A3'],['A4'],['A5','sig','Relay S','relay']];
+const R5=[['D15'],['D14'],['AREF'],['GND'],['D13'],['D12','sig','Servo กลอน · สายส้ม','servo'],['D11','sig','Servo ธง · สายส้ม','servo'],['D10','sig','HY-SRF05 Echo · ผ่านตัวแบ่ง','sonar'],['D9'],['D8','sig','ESP32 GPIO18 (RX)','esp']];
+const R9=[['D7','sig','DHT11 S','dht'],['D6','sig','HY-SRF05 Trig','sonar'],['D5','sig','LED + · ผ่าน 330 Ω','led'],['D4','sig','Buzzer · ขา B ผ่าน 1 kΩ','buzzer'],['D3','x','ห้ามใช้ — SWO'],['D2','sig','ESP32 GPIO17 (TX)','esp'],['D1','x','ห้ามใช้ — คอนโซล'],['D0','x','ห้ามใช้ — คอนโซล']];
+const P=24;
+const pin=(left,y,[name,kind,text,part])=>{
+  const cx=left?382:578;
+  let s=`<rect class="hole" x="${cx-5}" y="${y-5}" width="10" height="10" rx="1.5"/>`+
+        `<text class="silk" x="${left?398:562}" y="${y+3.5}" text-anchor="${left?'start':'end'}">${name}</text>`;
+  if(!text)return s;
+  const x1=left?372:588,x2=left?304:656,tx=left?296:664;
+  return `<g class="call ${kind}" data-part="${part||''}" tabindex="-1">${s}<line x1="${x1}" y1="${y}" x2="${x2}" y2="${y}"/><circle cx="${x2}" cy="${y}" r="3"/><text x="${tx}" y="${y+4.5}" text-anchor="${left?'end':'start'}">${text}</text></g>`;
+};
+const col=(list,left,y0)=>list.map((p,i)=>pin(left,y0+i*P,p)).join('');
+const svg=document.getElementById('board');
+svg.innerHTML=
+  `<rect class="pcb" x="360" y="22" width="240" height="574" rx="14"/>`+
+  `<rect x="452" y="8" width="56" height="26" rx="4" fill="var(--hdr)"/><text class="chip" x="480" y="54" text-anchor="middle">USB · ST-LINK</text>`+
+  `<circle cx="432" cy="88" r="11" fill="var(--sig)"/><text class="chip" x="432" y="114" text-anchor="middle">B1 = ปิดเสียง</text>`+
+  `<circle cx="528" cy="88" r="11" fill="var(--hdr)"/><text class="chip" x="528" y="114" text-anchor="middle">RESET</text>`+
+  `<rect x="440" y="300" width="80" height="80" rx="6" fill="var(--hdr)"/><text x="480" y="337" text-anchor="middle" fill="#e8e9ec" font-size="11" class="silk">STM32</text><text x="480" y="352" text-anchor="middle" fill="#e8e9ec" font-size="11" class="silk">F411RE</text>`+
+  `<rect class="hdr" x="372" y="128" width="20" height="${8*P}" rx="2"/><rect class="hdr" x="372" y="344" width="20" height="${6*P}" rx="2"/>`+
+  `<rect class="hdr" x="568" y="128" width="20" height="${10*P}" rx="2"/><rect class="hdr" x="568" y="392" width="20" height="${8*P}" rx="2"/>`+
+  `<text class="chip" x="382" y="124" text-anchor="middle">CN6</text><text class="chip" x="382" y="340" text-anchor="middle">CN8</text>`+
+  `<text class="chip" x="578" y="124" text-anchor="middle">CN5</text><text class="chip" x="578" y="388" text-anchor="middle">CN9</text>`+
+  col(L,true,140)+col(A,true,356)+col(R5,false,140)+col(R9,false,404);
+
+const cards=[...document.querySelectorAll('.card')];
+const calls=[...svg.querySelectorAll('.call')];
+let pinned=null;
+const show=part=>{
+  calls.forEach(c=>{const on=!!part&&c.dataset.part===part;c.classList.toggle('on',on);c.classList.toggle('dim',!!part&&!on);});
+  cards.forEach(c=>c.classList.toggle('on',!!part&&c.dataset.part===part));
+};
+cards.forEach(c=>{
+  c.addEventListener('mouseenter',()=>show(c.dataset.part));
+  c.addEventListener('mouseleave',()=>show(pinned));
+  c.addEventListener('focus',()=>{pinned=c.dataset.part;show(pinned);});
+  c.addEventListener('click',()=>{pinned=pinned===c.dataset.part?null:c.dataset.part;show(pinned);});
+});
+calls.forEach(g=>g.addEventListener('click',()=>{
+  const card=cards.find(c=>c.dataset.part===g.dataset.part);if(!card)return;
+  pinned=card.dataset.part;show(pinned);card.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});
+}));
+
+const KEY='parcel-wiring-checks';
+const boxes=[...document.querySelectorAll('#checks input')];
+let saved={};
+try{saved=JSON.parse(localStorage.getItem(KEY)||'{}')||{};}catch(e){saved={};}
+boxes.forEach(b=>{b.checked=!!saved[b.dataset.k];b.addEventListener('change',()=>{saved[b.dataset.k]=b.checked;try{localStorage.setItem(KEY,JSON.stringify(saved));}catch(e){}});});
+document.getElementById('reset').addEventListener('click',()=>{saved={};boxes.forEach(b=>b.checked=false);try{localStorage.removeItem(KEY);}catch(e){}});
+}
+</script>
+</body>
+</html>
