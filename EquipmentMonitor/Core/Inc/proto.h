@@ -1,7 +1,7 @@
 /**
  * proto.h — STM32 <-> ESP32 serial frames.
  *
- * Implements docs/PROTOCOL.md v1.0:
+ * Implements docs/PROTOCOL.md v2.0 (parcel box):
  *
  *     #<type>,<key>=<value>,...*<checksum>\n
  *
@@ -24,11 +24,6 @@
 #define PROTO_MAX_FRAME 120
 
 typedef enum {
-    PROTO_MODE_AUTO = 0,
-    PROTO_MODE_MANUAL
-} proto_mode_t;
-
-typedef enum {
     PROTO_OK = 0,
     PROTO_ERR_FRAMING,   /**< no leading '#', no '*', or no terminator   */
     PROTO_ERR_CHECKSUM,  /**< checksum digits did not match the payload  */
@@ -38,26 +33,38 @@ typedef enum {
 
 /** One telemetry sample, in the scaled units the wire format uses. */
 typedef struct {
-    int16_t temp_c10;     /**< temperature, tenths of a degree C   */
-    int16_t humidity;     /**< relative humidity, whole percent    */
-    int16_t pitch_d10;    /**< pitch, tenths of a degree           */
-    int16_t roll_d10;     /**< roll, tenths of a degree            */
-    int16_t vib_cg;       /**< vibration magnitude, hundredths of g */
-    uint8_t alarm;        /**< 0 or 1                              */
-    uint8_t relay;        /**< 0 or 1, as actually driven          */
+    const char *state;    /**< lock state name, e.g. "LOCKED"            */
+    uint8_t parcel;       /**< 0 or 1                                    */
+    int16_t dist_cm10;    /**< ultrasonic distance, tenths of a cm; <0 = no reading */
+    uint8_t light;        /**< light inside the box, 0-100 %             */
+    uint8_t door;         /**< 1 = door open                             */
+    uint8_t lock;         /**< 1 = latch engaged                         */
+    uint8_t alarm;        /**< 1 = tamper alarm raised                   */
+    uint8_t mute;         /**< 1 = alarm raised but silenced             */
+    uint8_t hot;          /**< 1 = inside temperature over the limit     */
+    int16_t temp_c10;     /**< temperature, tenths of a degree C         */
+    int16_t humidity;     /**< relative humidity, whole percent          */
 } proto_data_t;
+
+/** Slow-changing settings, sent at boot, periodically and after a change. */
+typedef struct {
+    const char *fw;
+    uint32_t    uptime_s;
+    uint8_t     ldr_th;      /**< door-open light threshold, %            */
+    int16_t     empty_cm10;  /**< calibrated empty-box distance; <0 = not yet */
+} proto_status_t;
 
 /**
  * A received command. Every field is optional, so each carries a `has_` flag —
- * the sender transmits only what changed.
+ * the sender transmits only what it wants done.
  */
 typedef struct {
-    bool         has_relay;
-    uint8_t      relay;
-    bool         has_mode;
-    proto_mode_t mode;
-    bool         has_sp;
-    int16_t      sp_c10;  /**< setpoint, tenths of a degree C */
+    bool    has_unlock;   /**< unlock=1  — release the latch            */
+    bool    has_lock;     /**< lock=1    — engage it now                */
+    bool    has_silence;  /**< silence=1 — stop the alarm sounding      */
+    bool    has_cal;      /**< cal=1     — re-measure the empty box     */
+    bool    has_ldr_th;   /**< ldr_th=N  — door-open threshold, 0-100 % */
+    uint8_t ldr_th;
 } proto_cmd_t;
 
 /**
@@ -76,7 +83,14 @@ int proto_format_data(char *out, size_t cap, const proto_data_t *d);
  * Render an 'S' status frame into @p out, newline included.
  * Returns the number of characters written, or -1 if @p cap was too small.
  */
-int proto_format_status(char *out, size_t cap, const char *fw, uint32_t uptime_s);
+int proto_format_status(char *out, size_t cap, const proto_status_t *st);
+
+/**
+ * Render an 'E' event frame, "#E,ev=<name>*ck\n".
+ * @p ev must be 1-24 characters of [a-z_]; anything else returns -1, so an
+ * event name can never smuggle a ',' or '*' into the frame.
+ */
+int proto_format_event(char *out, size_t cap, const char *ev);
 
 /**
  * Parse one 'C' command frame.

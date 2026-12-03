@@ -127,25 +127,27 @@ static void split_fixed(int32_t value, int scale, int32_t *whole, int32_t *frac,
 int proto_format_data(char *out, size_t cap, const proto_data_t *d)
 {
     char        body[PROTO_MAX_FRAME];
-    int32_t     tw, tf, pw, pf, rw, rf, vw, vf;
-    const char *ts, *ps, *rs, *vs;
+    int32_t     dw, df, tw, tf;
+    const char *ds, *ts;
     int         n;
 
-    split_fixed(d->temp_c10,  10,  &tw, &tf, &ts);
-    split_fixed(d->pitch_d10, 10,  &pw, &pf, &ps);
-    split_fixed(d->roll_d10,  10,  &rw, &rf, &rs);
-    split_fixed(d->vib_cg,    100, &vw, &vf, &vs);
+    split_fixed(d->dist_cm10, 10, &dw, &df, &ds);
+    split_fixed(d->temp_c10,  10, &tw, &tf, &ts);
 
     n = snprintf(body, sizeof(body),
-                 "D,t=%s%ld.%ld,h=%d,pitch=%s%ld.%ld,roll=%s%ld.%ld,"
-                 "vib=%s%ld.%02ld,alarm=%u,relay=%u",
-                 ts, (long)tw, (long)tf,
-                 (int)d->humidity,
-                 ps, (long)pw, (long)pf,
-                 rs, (long)rw, (long)rf,
-                 vs, (long)vw, (long)vf,
+                 "D,st=%s,parcel=%u,dist=%s%ld.%ld,light=%u,door=%u,lock=%u,"
+                 "alarm=%u,mute=%u,hot=%u,t=%s%ld.%ld,h=%d",
+                 d->state ? d->state : "?",
+                 (unsigned)(d->parcel ? 1u : 0u),
+                 ds, (long)dw, (long)df,
+                 (unsigned)d->light,
+                 (unsigned)(d->door ? 1u : 0u),
+                 (unsigned)(d->lock ? 1u : 0u),
                  (unsigned)(d->alarm ? 1u : 0u),
-                 (unsigned)(d->relay ? 1u : 0u));
+                 (unsigned)(d->mute ? 1u : 0u),
+                 (unsigned)(d->hot ? 1u : 0u),
+                 ts, (long)tw, (long)tf,
+                 (int)d->humidity);
 
     if (n < 0 || (size_t)n >= sizeof(body)) {
         return -1;
@@ -153,16 +155,51 @@ int proto_format_data(char *out, size_t cap, const proto_data_t *d)
     return finish_frame(out, cap, body);
 }
 
-int proto_format_status(char *out, size_t cap, const char *fw, uint32_t uptime_s)
+int proto_format_status(char *out, size_t cap, const proto_status_t *st)
 {
-    char body[PROTO_MAX_FRAME];
-    int  n;
+    char        body[PROTO_MAX_FRAME];
+    int32_t     ew, ef;
+    const char *es;
+    int         n;
 
-    n = snprintf(body, sizeof(body), "S,fw=%s,up=%lu", fw, (unsigned long)uptime_s);
+    split_fixed(st->empty_cm10, 10, &ew, &ef, &es);
+
+    n = snprintf(body, sizeof(body), "S,fw=%s,up=%lu,ldr_th=%u,empty=%s%ld.%ld",
+                 st->fw, (unsigned long)st->uptime_s, (unsigned)st->ldr_th,
+                 es, (long)ew, (long)ef);
     if (n < 0 || (size_t)n >= sizeof(body)) {
         return -1;
     }
     return finish_frame(out, cap, body);
+}
+
+int proto_format_event(char *out, size_t cap, const char *ev)
+{
+    char   body[PROTO_MAX_FRAME];
+    size_t len;
+
+    if (ev == NULL) {
+        return -1;
+    }
+    len = strlen(ev);
+    if (len == 0 || len > 24) {
+        return -1;
+    }
+    for (size_t i = 0; i < len; i++) {
+        if (!((ev[i] >= 'a' && ev[i] <= 'z') || ev[i] == '_')) {
+            return -1;
+        }
+    }
+
+    snprintf(body, sizeof(body), "E,ev=%s", ev);
+    return finish_frame(out, cap, body);
+}
+
+/** A flag command is only honoured as exactly "1"; anything else is dropped. */
+static bool is_one(const char *value)
+{
+    int32_t v;
+    return parse_fixed(value, 1, &v) && v == 1;
 }
 
 /** Apply one key=value pair to @p out. Unknown keys are ignored by design. */
@@ -170,23 +207,18 @@ static void apply_field(const char *key, const char *value, proto_cmd_t *out)
 {
     int32_t v;
 
-    if (strcmp(key, "relay") == 0) {
-        if (parse_fixed(value, 1, &v) && (v == 0 || v == 1)) {
-            out->has_relay = true;
-            out->relay = (uint8_t)v;
-        }
-    } else if (strcmp(key, "mode") == 0) {
-        if (strcmp(value, "auto") == 0) {
-            out->has_mode = true;
-            out->mode = PROTO_MODE_AUTO;
-        } else if (strcmp(value, "manual") == 0) {
-            out->has_mode = true;
-            out->mode = PROTO_MODE_MANUAL;
-        }
-    } else if (strcmp(key, "sp") == 0) {
-        if (parse_fixed(value, 10, &v) && v > -1000 && v < 1000) {
-            out->has_sp = true;
-            out->sp_c10 = (int16_t)v;
+    if (strcmp(key, "unlock") == 0) {
+        out->has_unlock = is_one(value);
+    } else if (strcmp(key, "lock") == 0) {
+        out->has_lock = is_one(value);
+    } else if (strcmp(key, "silence") == 0) {
+        out->has_silence = is_one(value);
+    } else if (strcmp(key, "cal") == 0) {
+        out->has_cal = is_one(value);
+    } else if (strcmp(key, "ldr_th") == 0) {
+        if (parse_fixed(value, 1, &v) && v >= 0 && v <= 100) {
+            out->has_ldr_th = true;
+            out->ldr_th = (uint8_t)v;
         }
     }
 }

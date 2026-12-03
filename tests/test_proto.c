@@ -3,6 +3,9 @@
  *
  * proto.c has no HAL or FreeRTOS dependency, so the frame format can be checked
  * on a laptop in milliseconds instead of on hardware. Run with `make -C tests`.
+ *
+ * The expected frames are the examples printed in docs/PROTOCOL.md, checksums
+ * included, so the document and the code cannot drift apart.
  */
 #include "proto.h"
 
@@ -41,195 +44,205 @@ static void expect_true(const char *what, int cond)
 
 /* ---- checksum ---------------------------------------------------------- */
 
-static void test_checksum_matches_spec_examples(void)
+static void test_checksum(void)
 {
-    const char *payload = "D,t=24.5,h=61,pitch=1.2,roll=-0.6,vib=0.03,alarm=0,relay=1";
-
     printf("checksum\n");
-    expect_int("spec example D", proto_checksum(payload, strlen(payload)), 0x71);
-    expect_int("spec example C", proto_checksum("C,relay=1,mode=manual", 21), 0x08);
+    expect_int("spec example C", proto_checksum("C,unlock=1", 10), 0x73);
     expect_int("empty payload", proto_checksum("", 0), 0x00);
 }
 
-/* ---- formatting -------------------------------------------------------- */
+/* ---- data frames ------------------------------------------------------- */
 
-static void test_format_data_matches_spec_example(void)
+static void test_data_frame_matches_spec(void)
 {
     proto_data_t d = {
-        .temp_c10 = 245, .humidity = 61, .pitch_d10 = 12,
-        .roll_d10 = -6,  .vib_cg = 3,    .alarm = 0, .relay = 1,
+        .state = "LOCKED", .parcel = 1, .dist_cm10 = 152, .light = 8,
+        .door = 0, .lock = 1, .alarm = 0, .mute = 0, .hot = 0,
+        .temp_c10 = 310, .humidity = 55,
     };
     char out[PROTO_MAX_FRAME + 2];
     int  n;
 
-    printf("format_data\n");
+    printf("data frame\n");
     n = proto_format_data(out, sizeof(out), &d);
-
-    expect_true("returns a length", n > 0);
-    expect_str("renders the documented frame", out,
-               "#D,t=24.5,h=61,pitch=1.2,roll=-0.6,vib=0.03,alarm=0,relay=1*71\n");
+    expect_str("spec example, parcel waiting", out,
+               "#D,st=LOCKED,parcel=1,dist=15.2,light=8,door=0,lock=1,"
+               "alarm=0,mute=0,hot=0,t=31.0,h=55*11\n");
     expect_int("length matches strlen", n, (long)strlen(out));
 }
 
-static void test_format_data_keeps_sign_on_small_negatives(void)
+static void test_data_frame_alarm_and_negatives(void)
 {
-    /* -0.6 must not render as "0.-6" — the sign belongs to the whole frame. */
-    proto_data_t d = { .temp_c10 = -5, .humidity = 0, .pitch_d10 = -6,
-                       .roll_d10 = -99, .vib_cg = 0, .alarm = 1, .relay = 0 };
+    /* No echo, door forced, and a temperature just below zero: the sign must
+       stay on the whole number so -0.5 never renders as 0.-5. */
+    proto_data_t d = {
+        .state = "ALARM", .parcel = 0, .dist_cm10 = -10, .light = 92,
+        .door = 1, .lock = 1, .alarm = 1, .mute = 0, .hot = 0,
+        .temp_c10 = -5, .humidity = 40,
+    };
     char out[PROTO_MAX_FRAME + 2];
 
-    printf("format_data negatives\n");
+    printf("data frame, alarm\n");
     proto_format_data(out, sizeof(out), &d);
-
-    expect_true("temperature -0.5", strstr(out, "t=-0.5") != NULL);
-    expect_true("pitch -0.6", strstr(out, "pitch=-0.6") != NULL);
-    expect_true("roll -9.9", strstr(out, "roll=-9.9") != NULL);
+    expect_str("spec example, tamper", out,
+               "#D,st=ALARM,parcel=0,dist=-1.0,light=92,door=1,lock=1,"
+               "alarm=1,mute=0,hot=0,t=-0.5,h=40*7E\n");
 }
 
-static void test_format_pads_vibration_to_two_decimals(void)
+static void test_flags_are_normalised(void)
 {
-    proto_data_t d = { .vib_cg = 5 };
+    /* Any non-zero flag renders as 1; the dashboard only understands 0 and 1. */
+    proto_data_t d = { .state = "OPEN", .parcel = 7, .door = 200, .hot = 3 };
     char out[PROTO_MAX_FRAME + 2];
 
-    printf("format_data vibration\n");
+    printf("flag normalisation\n");
     proto_format_data(out, sizeof(out), &d);
-    expect_true("0.05 not 0.5", strstr(out, "vib=0.05") != NULL);
+    expect_true("parcel=1", strstr(out, "parcel=1,") != NULL);
+    expect_true("door=1", strstr(out, "door=1,") != NULL);
+    expect_true("hot=1", strstr(out, "hot=1,") != NULL);
 }
 
-static void test_format_rejects_a_buffer_that_is_too_small(void)
+static void test_longest_data_frame_fits(void)
 {
-    proto_data_t d = { .temp_c10 = 245 };
+    proto_data_t d = {
+        .state = "UNLOCKED", .parcel = 1, .dist_cm10 = -32000, .light = 100,
+        .door = 1, .lock = 1, .alarm = 1, .mute = 1, .hot = 1,
+        .temp_c10 = -32000, .humidity = -32000,
+    };
+    char out[PROTO_MAX_FRAME + 2];
+
+    printf("worst-case length\n");
+    expect_true("fits in PROTO_MAX_FRAME", proto_format_data(out, sizeof(out), &d) > 0);
+}
+
+static void test_format_rejects_a_small_buffer(void)
+{
+    proto_data_t d = { .state = "LOCKED" };
     char small[8];
 
-    printf("format_data bounds\n");
+    printf("buffer bounds\n");
     expect_int("returns -1", proto_format_data(small, sizeof(small), &d), -1);
 }
 
-static void test_format_status(void)
+/* ---- status and event frames ------------------------------------------- */
+
+static void test_status_frame_matches_spec(void)
+{
+    proto_status_t st = { .fw = "0.2.0", .uptime_s = 1423, .ldr_th = 50,
+                          .empty_cm10 = 250 };
+    char out[PROTO_MAX_FRAME + 2];
+
+    printf("status frame\n");
+    proto_format_status(out, sizeof(out), &st);
+    expect_str("spec example", out, "#S,fw=0.2.0,up=1423,ldr_th=50,empty=25.0*21\n");
+}
+
+static void test_event_frame(void)
 {
     char out[PROTO_MAX_FRAME + 2];
 
-    printf("format_status\n");
-    proto_format_status(out, sizeof(out), "0.1.0", 1423);
-    expect_str("renders the documented frame", out, "#S,fw=0.1.0,up=1423*72\n");
+    printf("event frame\n");
+    proto_format_event(out, sizeof(out), "delivered");
+    expect_str("spec example", out, "#E,ev=delivered*23\n");
+
+    expect_int("refuses a comma", proto_format_event(out, sizeof(out), "a,b"), -1);
+    expect_int("refuses a star", proto_format_event(out, sizeof(out), "a*b"), -1);
+    expect_int("refuses capitals", proto_format_event(out, sizeof(out), "Tamper"), -1);
+    expect_int("refuses empty", proto_format_event(out, sizeof(out), ""), -1);
+    expect_int("refuses NULL", proto_format_event(out, sizeof(out), NULL), -1);
+    expect_int("refuses overlong",
+               proto_format_event(out, sizeof(out), "abcdefghijklmnopqrstuvwxy"), -1);
 }
 
-/* ---- parsing ----------------------------------------------------------- */
+/* ---- command parsing --------------------------------------------------- */
 
-static void test_parse_accepts_spec_examples(void)
+static void test_parse_spec_commands(void)
 {
     proto_cmd_t c;
 
-    printf("parse_cmd\n");
-    expect_int("relay+mode accepted",
-               proto_parse_cmd("#C,relay=1,mode=manual*08\n", &c), PROTO_OK);
-    expect_true("relay present", c.has_relay && c.relay == 1);
-    expect_true("mode manual", c.has_mode && c.mode == PROTO_MODE_MANUAL);
-    expect_true("setpoint absent", !c.has_sp);
+    printf("commands\n");
+    expect_int("unlock", proto_parse_cmd("#C,unlock=1*73\n", &c), PROTO_OK);
+    expect_true("unlock flag", c.has_unlock && !c.has_lock && !c.has_silence);
 
-    expect_int("mode+setpoint accepted",
-               proto_parse_cmd("#C,mode=auto,sp=28.0*58", &c), PROTO_OK);
-    expect_true("mode auto", c.has_mode && c.mode == PROTO_MODE_AUTO);
-    expect_int("setpoint in tenths", c.sp_c10, 280);
+    expect_int("silence", proto_parse_cmd("#C,silence=1*18", &c), PROTO_OK);
+    expect_true("silence flag", c.has_silence);
+
+    expect_int("threshold", proto_parse_cmd("#C,ldr_th=45*6A", &c), PROTO_OK);
+    expect_true("threshold value", c.has_ldr_th && c.ldr_th == 45);
+
+    expect_int("calibrate", proto_parse_cmd("#C,cal=1*0D", &c), PROTO_OK);
+    expect_true("cal flag", c.has_cal);
+
+    expect_int("lock", proto_parse_cmd("#C,lock=1*68", &c), PROTO_OK);
+    expect_true("lock flag", c.has_lock);
+}
+
+/** Build a valid command frame around @p body, for out-of-spec inputs. */
+static const char *frame_of(const char *body)
+{
+    static char frame[PROTO_MAX_FRAME + 2];
+
+    snprintf(frame, sizeof(frame), "#%s*%02X", body, proto_checksum(body, strlen(body)));
+    return frame;
+}
+
+static void test_parse_rejects_bad_values(void)
+{
+    proto_cmd_t c;
+
+    printf("command values\n");
+    proto_parse_cmd(frame_of("C,unlock=0"), &c);
+    expect_true("unlock=0 is not an unlock", !c.has_unlock);
+    proto_parse_cmd(frame_of("C,unlock=yes"), &c);
+    expect_true("unlock=yes is not an unlock", !c.has_unlock);
+    proto_parse_cmd(frame_of("C,ldr_th=101"), &c);
+    expect_true("threshold over 100 dropped", !c.has_ldr_th);
+    proto_parse_cmd(frame_of("C,ldr_th=-1"), &c);
+    expect_true("negative threshold dropped", !c.has_ldr_th);
+}
+
+static void test_parse_ignores_unknown_keys(void)
+{
+    proto_cmd_t c;
+
+    printf("forward compatibility\n");
+    expect_int("still accepted", proto_parse_cmd(frame_of("C,future=42,unlock=1"), &c),
+               PROTO_OK);
+    expect_true("known key survived", c.has_unlock);
 }
 
 static void test_parse_rejects_bad_frames(void)
 {
     proto_cmd_t c;
+    char        frame[PROTO_MAX_FRAME + 2];
+    proto_data_t d = { .state = "LOCKED" };
 
-    printf("parse_cmd rejection\n");
-    expect_int("wrong checksum", proto_parse_cmd("#C,relay=1,mode=manual*09", &c),
-               PROTO_ERR_CHECKSUM);
-    expect_int("no leading hash", proto_parse_cmd("C,relay=1*08", &c),
-               PROTO_ERR_FRAMING);
-    expect_int("no star", proto_parse_cmd("#C,relay=1", &c), PROTO_ERR_FRAMING);
-    expect_int("truncated checksum", proto_parse_cmd("#C,relay=1*0", &c),
-               PROTO_ERR_FRAMING);
-    expect_int("non-hex checksum", proto_parse_cmd("#C,relay=1*ZZ", &c),
-               PROTO_ERR_FRAMING);
+    printf("framing\n");
+    expect_int("wrong checksum", proto_parse_cmd("#C,unlock=1*74", &c), PROTO_ERR_CHECKSUM);
+    expect_int("no leading hash", proto_parse_cmd("C,unlock=1*73", &c), PROTO_ERR_FRAMING);
+    expect_int("no star", proto_parse_cmd("#C,unlock=1", &c), PROTO_ERR_FRAMING);
+    expect_int("truncated checksum", proto_parse_cmd("#C,unlock=1*7", &c), PROTO_ERR_FRAMING);
+    expect_int("non-hex checksum", proto_parse_cmd("#C,unlock=1*ZZ", &c), PROTO_ERR_FRAMING);
     expect_int("null frame", proto_parse_cmd(NULL, &c), PROTO_ERR_FRAMING);
-}
 
-static void test_parse_rejects_a_data_frame(void)
-{
-    proto_cmd_t c;
-    char        frame[PROTO_MAX_FRAME + 2];
-    proto_data_t d = { .temp_c10 = 245 };
-
-    printf("parse_cmd type\n");
     proto_format_data(frame, sizeof(frame), &d);
-    expect_int("a D frame is not a command", proto_parse_cmd(frame, &c),
-               PROTO_ERR_TYPE);
-}
-
-static void test_parse_ignores_unknown_keys(void)
-{
-    /* Forward compatibility: one side must be able to add a field. */
-    const char *body = "C,relay=1,future=42,mode=auto";
-    char        frame[PROTO_MAX_FRAME + 2];
-    proto_cmd_t c;
-
-    printf("parse_cmd forward compatibility\n");
-    snprintf(frame, sizeof(frame), "#%s*%02X", body,
-             proto_checksum(body, strlen(body)));
-
-    expect_int("still accepted", proto_parse_cmd(frame, &c), PROTO_OK);
-    expect_true("known keys survived", c.has_relay && c.has_mode);
-}
-
-static void test_parse_ignores_out_of_range_values(void)
-{
-    const char *body = "C,relay=7";
-    char        frame[PROTO_MAX_FRAME + 2];
-    proto_cmd_t c;
-
-    printf("parse_cmd range\n");
-    snprintf(frame, sizeof(frame), "#%s*%02X", body,
-             proto_checksum(body, strlen(body)));
-
-    expect_int("frame itself is valid", proto_parse_cmd(frame, &c), PROTO_OK);
-    expect_true("but relay=7 is dropped", !c.has_relay);
-}
-
-static void test_round_trip(void)
-{
-    /* Anything the formatter emits must survive its own checksum check. */
-    proto_data_t d = { .temp_c10 = -123, .humidity = 100, .pitch_d10 = 1800,
-                       .roll_d10 = -1800, .vib_cg = 999, .alarm = 1, .relay = 1 };
-    char        frame[PROTO_MAX_FRAME + 2];
-    char       *star;
-    int         n;
-
-    printf("round trip\n");
-    n = proto_format_data(frame, sizeof(frame), &d);
-    expect_true("formatted", n > 0);
-
-    star = strchr(frame, '*');
-    expect_true("has a star", star != NULL);
-    if (star != NULL) {
-        char   expect[3];
-        size_t payload_len = (size_t)(star - frame - 1);
-
-        snprintf(expect, sizeof(expect), "%02X",
-                 proto_checksum(frame + 1, payload_len));
-        expect_true("checksum digits agree", strncmp(star + 1, expect, 2) == 0);
-    }
+    expect_int("a D frame is not a command", proto_parse_cmd(frame, &c), PROTO_ERR_TYPE);
 }
 
 int main(void)
 {
-    test_checksum_matches_spec_examples();
-    test_format_data_matches_spec_example();
-    test_format_data_keeps_sign_on_small_negatives();
-    test_format_pads_vibration_to_two_decimals();
-    test_format_rejects_a_buffer_that_is_too_small();
-    test_format_status();
-    test_parse_accepts_spec_examples();
-    test_parse_rejects_bad_frames();
-    test_parse_rejects_a_data_frame();
+    test_checksum();
+    test_data_frame_matches_spec();
+    test_data_frame_alarm_and_negatives();
+    test_flags_are_normalised();
+    test_longest_data_frame_fits();
+    test_format_rejects_a_small_buffer();
+    test_status_frame_matches_spec();
+    test_event_frame();
+    test_parse_spec_commands();
+    test_parse_rejects_bad_values();
     test_parse_ignores_unknown_keys();
-    test_parse_ignores_out_of_range_values();
-    test_round_trip();
+    test_parse_rejects_bad_frames();
 
     printf("\n%d checks, %d failures\n", checks, failures);
     return failures == 0 ? 0 : 1;

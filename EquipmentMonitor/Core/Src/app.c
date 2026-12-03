@@ -8,32 +8,59 @@
 
 #include "cmsis_os.h"
 
-#include "control.h"
 #include "dht11.h"
-#include "mpu6050.h"
+#include "ldr.h"
+#include "parcel.h"
 #include "proto.h"
+#include "servo.h"
+#include "ultrasonic.h"
 
-/* Provided by the CubeMX-generated peripheral files (i2c.c, tim.c, usart.c). */
-extern I2C_HandleTypeDef  hi2c1;
-extern TIM_HandleTypeDef  htim1;
-extern UART_HandleTypeDef huart1;   /* link to the ESP32 */
-extern UART_HandleTypeDef huart2;   /* ST-LINK console   */
+/* Provided by the CubeMX-generated peripheral files (adc.c, tim.c, usart.c). */
+extern ADC_HandleTypeDef  hadc1;
+extern TIM_HandleTypeDef  htim1;    /* DHT11 input capture      */
+extern TIM_HandleTypeDef  htim3;    /* servo PWM                */
+extern TIM_HandleTypeDef  htim4;    /* ultrasonic echo timing   */
+extern UART_HandleTypeDef huart1;   /* link to the ESP32        */
+extern UART_HandleTypeDef huart2;   /* ST-LINK console          */
 
-#define FIRMWARE_VERSION    "0.1.0"
+#define FIRMWARE_VERSION    "0.2.0"
 
+/* Pins. These must match docs/SETUP.md § 2 and the CubeMX configuration. */
 #define RELAY_PORT          GPIOC
 #define RELAY_PIN           GPIO_PIN_0
+#define TRIG_PORT           GPIOB
+#define TRIG_PIN            GPIO_PIN_10
+#define BUZZER_PORT         GPIOB
+#define BUZZER_PIN          GPIO_PIN_5
+#define LED_PORT            GPIOB
+#define LED_PIN             GPIO_PIN_4
+#define BUTTON_PORT         GPIOC       /* B1, the blue USER button */
+#define BUTTON_PIN          GPIO_PIN_13 /* active low               */
+
+#define SERVO_LATCH         TIM_CHANNEL_1   /* TIM3 CH1, PA6 */
+#define SERVO_FLAG          TIM_CHANNEL_2   /* TIM3 CH2, PA7 */
+
+/* Servo angles depend on how each servo is mounted in the box. Find them on
+   the bench (docs/SETUP.md § 4.4) and set them here. */
+#define LATCH_LOCKED_DEG    90u
+#define LATCH_OPEN_DEG      0u
+#define FLAG_DOWN_DEG       0u
+#define FLAG_UP_DEG         90u
+
+/* Two servos starting together can pull more than the Arduino's 5 V pin
+   supplies over USB; one move at a time, this far apart. */
+#define SERVO_STAGGER_MS    300u
 
 /* Set to 1 if the relay module switches on a LOW input. Check yours with a
    multimeter before trusting this — it varies between batches. */
 #define RELAY_ACTIVE_LOW    0
 
-#define MOTION_PERIOD_MS    10u     /* 100 Hz */
-#define MOTION_RETRY_MS     2000u   /* re-probe a missing IMU this often */
+#define SENSE_PERIOD_MS     (1000u / PARCEL_HZ)
+#define ECHO_WAIT_MS        40u     /* the HY-SRF05's longest echo is ~30 ms */
 #define ENV_PERIOD_MS       2000u   /* 0.5 Hz, the DHT11's limit */
-#define CONTROL_PERIOD_MS   (1000u / CONTROL_HZ)
+#define CONTROL_PERIOD_MS   (1000u / PARCEL_HZ)
 #define UPLINK_PERIOD_MS    1000u
-#define STATUS_EVERY_N_UPLINKS 60u
+#define STATUS_PERIOD_MS    60000u
 
 /**
  * Echo every frame to the USART2 console as well as the link.
@@ -50,36 +77,51 @@ extern UART_HandleTypeDef huart2;   /* ST-LINK console   */
  */
 #define DEBUG_ECHO          1
 
-/** Smoothing on the vibration signal; smaller is calmer but slower. */
-#define VIB_EMA_ALPHA       0.2f
-
 #define RX_DMA_BUF          64
 #define LINE_MAX            (PROTO_MAX_FRAME + 1)
 
 typedef struct {
-    int16_t pitch_d10;
-    int16_t roll_d10;
-    int16_t vib_cg;
-} motion_t;
+    int16_t dist_cm10;   /**< median of the last three echoes; < 0 = none */
+    int16_t light;       /**< 0-100 %, or < 0 if the ADC failed          */
+} sense_t;
 
 typedef struct {
     char text[LINE_MAX + 1];
 } line_t;
 
+typedef enum {
+    MSG_EVENT,
+    MSG_STATUS
+} uplink_kind_t;
+
+/** Something the uplink must send now rather than on the next second. */
+typedef struct {
+    uplink_kind_t  kind;
+    const char    *event;    /* a string literal from parcel.c */
+    proto_status_t status;
+} uplink_msg_t;
+
 /* Queues. The single-slot ones are written with osMessageQueueReset + Put so a
    reader always sees the newest sample and never a backlog. */
+static osMessageQueueId_t qSense;    /* sense_t,         depth 1 */
 static osMessageQueueId_t qEnv;      /* dht11_reading_t, depth 1 */
-static osMessageQueueId_t qMotion;   /* motion_t,        depth 1 */
 static osMessageQueueId_t qData;     /* proto_data_t,    depth 1 */
+static osMessageQueueId_t qUplink;   /* uplink_msg_t,    depth 8 */
 static osMessageQueueId_t qCmd;      /* proto_cmd_t,     depth 4 */
 static osMessageQueueId_t qLine;     /* line_t,          depth 4 */
 
-static dht11_t  dht = {
+static dht11_t dht = {
     .htim      = &htim1,
     .channel   = TIM_CHANNEL_1,
     .port      = GPIOA,
     .pin       = GPIO_PIN_8,
     .alternate = GPIO_AF1_TIM1,
+};
+
+static ultrasonic_t sonar = {
+    .htim      = &htim4,
+    .trig_port = TRIG_PORT,
+    .trig_pin  = TRIG_PIN,
 };
 
 static uint8_t rx_dma[RX_DMA_BUF];
@@ -126,74 +168,116 @@ static void relay_write(bool on)
 #endif
 }
 
-/* ---- tasks ------------------------------------------------------------- */
-
-/** Reads the IMU at 100 Hz and smooths the vibration figure. */
-/**
- * Say why the IMU did not start, and list every address answering on I2C1.
- *
- * "Nothing answered" points at wiring, power or AD0; "answered with ID 0x??"
- * points at the part itself. The scan settles the rest: a device at 0x69 means
- * AD0 is high, and an empty bus means the sensor is not powered or connected.
- */
-static void report_imu_failure(void)
+static int16_t median3(int16_t a, int16_t b, int16_t c)
 {
-    char    line[64];
-    uint8_t who = 0;
-    int     found = 0;
-
-    if (mpu6050_probe(&hi2c1, &who) != HAL_OK) {
-        app_log("MPU6050: no answer at 0x68\r\n");
-    } else {
-        snprintf(line, sizeof(line),
-                 "MPU6050: answered with WHO_AM_I 0x%02X (unsupported part)\r\n", who);
-        app_log(line);
-    }
-
-    app_log("I2C1 scan:");
-    for (uint8_t addr = 0x08; addr < 0x78; addr++) {
-        if (HAL_I2C_IsDeviceReady(&hi2c1, (uint16_t)(addr << 1), 1, 5) == HAL_OK) {
-            snprintf(line, sizeof(line), " 0x%02X", addr);
-            app_log(line);
-            found++;
-        }
-    }
-    app_log(found ? "\r\n" : " nothing - check power, SDA/SCL and ground\r\n");
+    if (a > b) { int16_t t = a; a = b; b = t; }
+    if (b > c) { int16_t t = b; b = c; c = t; }
+    if (a > b) { int16_t t = a; a = b; b = t; }
+    return b;
 }
 
-static void task_motion(void *arg)
+/* ---- actuators --------------------------------------------------------- */
+
+/**
+ * Move at most one servo per SERVO_STAGGER_MS, latch first.
+ *
+ * Spacing the moves keeps the current peak to a single servo, and the latch
+ * goes first because it is the one that matters for security. Positions start
+ * unknown, so both servos are driven once at boot, one after the other.
+ */
+static void servos_drive(uint8_t latch_deg, uint8_t flag_deg)
 {
-    mpu6050_sample_t s;
-    float            vib_ema = 0.0f;
-    uint32_t         tick = osKernelGetTickCount();
+    static uint8_t  latch_now = 0xFFu;
+    static uint8_t  flag_now = 0xFFu;
+    static uint32_t last_move;
+    static bool     moved;
+    uint32_t        now = osKernelGetTickCount();
+
+    if (moved && now - last_move < SERVO_STAGGER_MS) {
+        return;
+    }
+
+    if (latch_deg != latch_now) {
+        servo_write(&htim3, SERVO_LATCH, latch_deg);
+        latch_now = latch_deg;
+    } else if (flag_deg != flag_now) {
+        servo_write(&htim3, SERVO_FLAG, flag_deg);
+        flag_now = flag_deg;
+    } else {
+        return;
+    }
+    last_move = now;
+    moved = true;
+}
+
+static void drive(const parcel_output_t *out)
+{
+    servos_drive(out->latch_locked ? LATCH_LOCKED_DEG : LATCH_OPEN_DEG,
+                 out->flag_up ? FLAG_UP_DEG : FLAG_DOWN_DEG);
+    HAL_GPIO_WritePin(BUZZER_PORT, BUZZER_PIN, out->buzzer ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(LED_PORT, LED_PIN, out->led ? GPIO_PIN_SET : GPIO_PIN_RESET);
+    relay_write(out->beacon);
+}
+
+/* ---- uplink helpers ---------------------------------------------------- */
+
+static void post_event(const char *ev)
+{
+    uplink_msg_t m = { .kind = MSG_EVENT, .event = ev };
+
+    (void)osMessageQueuePut(qUplink, &m, 0, 0);
+}
+
+static void post_status(const parcel_t *box)
+{
+    uplink_msg_t m = { .kind = MSG_STATUS };
+
+    m.status.fw         = FIRMWARE_VERSION;
+    m.status.uptime_s   = osKernelGetTickCount() / 1000u;
+    m.status.ldr_th     = box->ldr_th;
+    m.status.empty_cm10 = box->empty_cm10;
+    (void)osMessageQueuePut(qUplink, &m, 0, 0);
+}
+
+static void transmit(const char *frame, int n)
+{
+    if (n <= 0) {
+        return;
+    }
+    HAL_UART_Transmit(&huart1, (uint8_t *)frame, (uint16_t)n, 100);
+#if DEBUG_ECHO
+    echo(frame);
+#endif
+}
+
+/* ---- tasks ------------------------------------------------------------- */
+
+/**
+ * Measures distance and light at PARCEL_HZ. A three-sample median removes the
+ * odd stray echo before the parcel logic ever sees it.
+ */
+static void task_sense(void *arg)
+{
+    int16_t  hist[3] = { -1, -1, -1 };
+    uint8_t  idx = 0;
+    uint32_t tick = osKernelGetTickCount();
 
     (void)arg;
-
-    /* Diagnose once, then keep retrying quietly, so a sensor wired up or
-       re-seated while the board runs comes up without pressing RESET. */
-    if (mpu6050_init(&hi2c1) != HAL_OK) {
-        report_imu_failure();
-        while (mpu6050_init(&hi2c1) != HAL_OK) {
-            osDelay(MOTION_RETRY_MS);
-        }
-    }
-    app_log("MPU6050 ready\r\n");
-    tick = osKernelGetTickCount();
+    ultrasonic_init(&sonar);
 
     for (;;) {
-        if (mpu6050_read(&hi2c1, &s) == HAL_OK) {
-            motion_t m;
+        sense_t s;
 
-            vib_ema += VIB_EMA_ALPHA * (s.vib_g - vib_ema);
+        ultrasonic_trigger(&sonar);
+        osDelay(ECHO_WAIT_MS);
+        hist[idx] = ultrasonic_read_cm10(&sonar);
+        idx = (uint8_t)((idx + 1u) % 3u);
 
-            m.pitch_d10 = (int16_t)(s.pitch_deg * 10.0f);
-            m.roll_d10  = (int16_t)(s.roll_deg * 10.0f);
-            m.vib_cg    = (int16_t)(vib_ema * 100.0f);
+        s.dist_cm10 = median3(hist[0], hist[1], hist[2]);
+        s.light     = ldr_read_percent(&hadc1);
+        publish_latest(qSense, &s);
 
-            publish_latest(qMotion, &m);
-        }
-
-        tick += MOTION_PERIOD_MS;
+        tick += SENSE_PERIOD_MS;
         osDelayUntil(tick);
     }
 }
@@ -218,41 +302,58 @@ static void task_env(void *arg)
     }
 }
 
-/** Owns the control state and the relay. */
+/** Owns the parcel logic and every actuator. */
 static void task_control(void *arg)
 {
-    control_t       ctrl;
-    control_input_t in = {0};
+    parcel_t        box;
+    parcel_input_t  in;
+    parcel_output_t out;
+    sense_t         sense;
     dht11_reading_t env;
-    motion_t        motion;
     proto_cmd_t     cmd;
     proto_data_t    data;
+    const char     *ev;
     uint32_t        tick = osKernelGetTickCount();
+    uint32_t        status_due = tick;              /* send one at boot */
 
     (void)arg;
-    control_init(&ctrl);
+    memset(&in, 0, sizeof(in));
+    parcel_init(&box);
 
     for (;;) {
         while (osMessageQueueGet(qCmd, &cmd, NULL, 0) == osOK) {
-            control_apply_cmd(&ctrl, &cmd);
+            parcel_apply_cmd(&box, &cmd);
         }
 
+        /* A distance counts only on the tick it was measured, so one echo can
+           never be counted twice towards a parcel; light holds its last value. */
+        in.dist_cm10 = -1;
+        if (osMessageQueueGet(qSense, &sense, NULL, 0) == osOK) {
+            in.dist_cm10 = sense.dist_cm10;
+            if (sense.light >= 0) {
+                in.light = (uint8_t)sense.light;
+            }
+        }
         if (osMessageQueueGet(qEnv, &env, NULL, 0) == osOK) {
-            in.temp_c10 = env.temp_c10;
-            in.humidity = env.humidity;
+            in.have_temp = true;
+            in.temp_c10  = env.temp_c10;
+            in.humidity  = env.humidity;
         }
-        /* No value this tick simply means nothing new arrived; `in` keeps the
-           previous reading, which is what the 0.5 Hz sensor intends. */
-        if (osMessageQueueGet(qMotion, &motion, NULL, 0) == osOK) {
-            in.pitch_d10 = motion.pitch_d10;
-            in.roll_d10  = motion.roll_d10;
-            in.vib_cg    = motion.vib_cg;
+        in.button = HAL_GPIO_ReadPin(BUTTON_PORT, BUTTON_PIN) == GPIO_PIN_RESET;
+
+        parcel_update(&box, &in, &out);
+        drive(&out);
+
+        while ((ev = parcel_next_event(&box)) != NULL) {
+            post_event(ev);
+        }
+        if (box.config_changed || (int32_t)(osKernelGetTickCount() - status_due) >= 0) {
+            box.config_changed = false;
+            post_status(&box);
+            status_due = osKernelGetTickCount() + STATUS_PERIOD_MS;
         }
 
-        control_update(&ctrl, &in);
-        relay_write(ctrl.relay);
-
-        control_snapshot(&ctrl, &in, &data);
+        parcel_snapshot(&box, &data);
         publish_latest(qData, &data);
 
         tick += CONTROL_PERIOD_MS;
@@ -260,41 +361,37 @@ static void task_control(void *arg)
     }
 }
 
-/** Sole writer of USART1's transmitter. */
+/**
+ * Sole writer of USART1's transmitter: a data frame every second, and events
+ * and status the moment they happen, so a delivery shows on the dashboard
+ * without waiting for the next tick.
+ */
 static void task_uplink(void *arg)
 {
-    proto_data_t data;
-    char         frame[PROTO_MAX_FRAME + 2];
-    uint32_t     count = 0;
-    uint32_t     tick = osKernelGetTickCount();
-    int          n;
+    char     frame[PROTO_MAX_FRAME + 2];
+    uint32_t next = osKernelGetTickCount() + UPLINK_PERIOD_MS;
 
     (void)arg;
 
     for (;;) {
+        uplink_msg_t m;
+        proto_data_t data;
+        uint32_t     now  = osKernelGetTickCount();
+        uint32_t     wait = (int32_t)(next - now) > 0 ? next - now : 0;
+
+        if (osMessageQueueGet(qUplink, &m, NULL, wait) == osOK) {
+            if (m.kind == MSG_EVENT) {
+                transmit(frame, proto_format_event(frame, sizeof(frame), m.event));
+            } else {
+                transmit(frame, proto_format_status(frame, sizeof(frame), &m.status));
+            }
+            continue;
+        }
+
         if (osMessageQueueGet(qData, &data, NULL, 0) == osOK) {
-            n = proto_format_data(frame, sizeof(frame), &data);
-            if (n > 0) {
-                HAL_UART_Transmit(&huart1, (uint8_t *)frame, (uint16_t)n, 100);
-#if DEBUG_ECHO
-                echo(frame);
-#endif
-            }
+            transmit(frame, proto_format_data(frame, sizeof(frame), &data));
         }
-
-        if (++count % STATUS_EVERY_N_UPLINKS == 0) {
-            n = proto_format_status(frame, sizeof(frame), FIRMWARE_VERSION,
-                                    osKernelGetTickCount() / 1000u);
-            if (n > 0) {
-                HAL_UART_Transmit(&huart1, (uint8_t *)frame, (uint16_t)n, 100);
-#if DEBUG_ECHO
-                echo(frame);
-#endif
-            }
-        }
-
-        tick += UPLINK_PERIOD_MS;
-        osDelayUntil(tick);
+        next += UPLINK_PERIOD_MS;
     }
 }
 
@@ -327,7 +424,7 @@ static void task_downlink(void *arg)
     }
 }
 
-/* ---- interrupt-side receive -------------------------------------------- */
+/* ---- interrupt side ---------------------------------------------------- */
 
 void app_uart_rx_event(UART_HandleTypeDef *huart, uint16_t size)
 {
@@ -361,12 +458,23 @@ void app_uart_rx_event(UART_HandleTypeDef *huart, uint16_t size)
     __HAL_DMA_DISABLE_IT(huart1.hdmarx, DMA_IT_HT);
 }
 
+/**
+ * TIM4's falling-edge capture ends an ultrasonic echo. TIM1 raises this
+ * callback too, from the DHT11's DMA, and is ignored: that driver polls.
+ */
+void HAL_TIM_IC_CaptureCallback(TIM_HandleTypeDef *htim)
+{
+    if (htim->Instance == TIM4) {
+        ultrasonic_on_capture(&sonar, htim);
+    }
+}
+
 /* ---- startup ----------------------------------------------------------- */
 
 void app_create_tasks(void)
 {
-    static const osThreadAttr_t motion_attr = {
-        .name = "motion", .stack_size = 512 * 4, .priority = osPriorityAboveNormal };
+    static const osThreadAttr_t sense_attr = {
+        .name = "sense", .stack_size = 512 * 4, .priority = osPriorityAboveNormal };
     static const osThreadAttr_t env_attr = {
         .name = "env", .stack_size = 512 * 4, .priority = osPriorityLow };
     static const osThreadAttr_t control_attr = {
@@ -376,20 +484,25 @@ void app_create_tasks(void)
     static const osThreadAttr_t downlink_attr = {
         .name = "downlink", .stack_size = 512 * 4, .priority = osPriorityNormal };
 
+    qSense  = osMessageQueueNew(1, sizeof(sense_t), NULL);
     qEnv    = osMessageQueueNew(1, sizeof(dht11_reading_t), NULL);
-    qMotion = osMessageQueueNew(1, sizeof(motion_t), NULL);
     qData   = osMessageQueueNew(1, sizeof(proto_data_t), NULL);
+    qUplink = osMessageQueueNew(8, sizeof(uplink_msg_t), NULL);
     qCmd    = osMessageQueueNew(4, sizeof(proto_cmd_t), NULL);
     qLine   = osMessageQueueNew(4, sizeof(line_t), NULL);
 
     relay_write(false);
+    HAL_GPIO_WritePin(BUZZER_PORT, BUZZER_PIN, GPIO_PIN_RESET);
+    HAL_GPIO_WritePin(LED_PORT, LED_PIN, GPIO_PIN_RESET);
+    servo_start(&htim3, SERVO_LATCH);
+    servo_start(&htim3, SERVO_FLAG);
 
     HAL_UARTEx_ReceiveToIdle_DMA(&huart1, rx_dma, RX_DMA_BUF);
     __HAL_DMA_DISABLE_IT(huart1.hdmarx, DMA_IT_HT);
 
-    app_log("\r\n--- smart equipment monitor " FIRMWARE_VERSION " ---\r\n");
+    app_log("\r\n--- smart parcel box " FIRMWARE_VERSION " ---\r\n");
 
-    osThreadNew(task_motion,   NULL, &motion_attr);
+    osThreadNew(task_sense,    NULL, &sense_attr);
     osThreadNew(task_env,      NULL, &env_attr);
     osThreadNew(task_control,  NULL, &control_attr);
     osThreadNew(task_uplink,   NULL, &uplink_attr);

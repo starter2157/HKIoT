@@ -1,10 +1,10 @@
 /**
- * app.h — task wiring for the sensor node.
+ * app.h — task wiring for the parcel box.
  *
  * Five tasks, each owning exactly one thing, passing messages through queues
  * rather than sharing globals. One task owns USART1's transmitter, one owns the
- * relay, one owns the control state — so there is no lock anywhere and nothing
- * to forget to take.
+ * parcel logic and every actuator, one owns the sensors it samples — so there
+ * is no lock anywhere and nothing to forget to take.
  */
 #ifndef APP_H
 #define APP_H
