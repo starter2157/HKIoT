@@ -1,30 +1,47 @@
 'use client';
 
 import ControlPanel from '@/components/ControlPanel';
+import EventLog from '@/components/EventLog';
 import Sparkline from '@/components/Sparkline';
 import StatusBanner from '@/components/StatusBanner';
 import { useNetpie } from '@/lib/netpie';
+import type { LockState } from '@/lib/types';
 
 const one = (value: number) => value.toFixed(1);
 const whole = (value: number) => value.toFixed(0);
-const two = (value: number) => value.toFixed(2);
 
 /** Em dash rather than 0 — a missing reading is not a zero reading. */
 function show(value: number | undefined, format: (n: number) => string) {
   return typeof value === 'number' ? format(value) : '—';
 }
 
+/** Distance is negative when the sensor heard no echo. */
+function showDistance(value: number | undefined) {
+  return typeof value === 'number' && value >= 0 ? value.toFixed(1) : '—';
+}
+
+const LOCK_WORDS: Record<LockState, string> = {
+  LOCKED: 'Locked',
+  UNLOCKED: 'Unlocked',
+  OPEN: 'Door open',
+  ALARM: 'Alarm',
+};
+
+const clock = (at: number) =>
+  new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
 export default function Page() {
-  const { connection, telemetry, history, lastSeen, stale, send } = useNetpie();
+  const { connection, telemetry: t, history, events, lastSeen, stale, send } = useNetpie();
 
   const offline = connection !== 'online';
-  const alarm = telemetry.alarm === 1;
+  const delivered = events.find((e) => e.ev === 'delivered');
+  const empty = typeof t.empty === 'number' && t.empty >= 0 ? t.empty : undefined;
 
   return (
     <main className="shell">
       <header className="masthead">
         <h1>
-          <span className="eyebrow">Smart equipment monitor</span>
+          <span className="eyebrow">Smart parcel box</span>
           HKT สาขา Native สาทร
         </h1>
         <p className="status" data-state={connection}>
@@ -37,83 +54,83 @@ export default function Page() {
         </p>
       </header>
 
-      <StatusBanner alarm={alarm} stale={stale} lastSeen={lastSeen} />
+      <StatusBanner telemetry={t} stale={stale} lastSeen={lastSeen} />
 
-      {/* Exactly one hero figure on the page. */}
-      <section className="hero" aria-label="Temperature">
+      {/* The one question an owner has. The distance trace beside it shows a
+          parcel arriving as a step down. */}
+      <section className="hero" aria-label="Parcel">
         <div>
-          <p className="caption">Temperature</p>
+          <p className="caption">Parcel</p>
           <p className="figure">
-            {show(telemetry.t, one)}
-            <span className="unit">°C</span>
+            {t.parcel === 1 ? 'Waiting' : t.parcel === 0 ? 'Empty' : '—'}
+          </p>
+          <p className="sub">
+            {t.parcel === 1
+              ? delivered ? `Delivered at ${clock(delivered.at)}` : 'Arrived before this page was opened'
+              : 'The flag on the box rises when one arrives'}
+            {' · '}
+            {showDistance(t.dist)} cm to the floor
+            {empty !== undefined ? `, empty is ${empty.toFixed(1)} cm` : ''}
           </p>
         </div>
         <Sparkline
-          data={history.t ?? []}
-          color="var(--series-temp)"
-          label="Temperature"
-          unit="°C"
+          data={history.dist ?? []}
+          color="var(--series-3)"
+          label="Distance from the sensor to the floor"
+          unit="cm"
           format={one}
         />
       </section>
 
-      <section className="tiles" aria-label="Other readings">
+      <section className="tiles" aria-label="Box state">
         <article className="tile">
-          <p className="label">Humidity</p>
+          <p className="label">Lock</p>
+          <p className="value">{t.st ? LOCK_WORDS[t.st] : '—'}</p>
+          <p className="sub">
+            {t.lock === 1 ? 'Latch engaged' : t.lock === 0 ? 'Latch released' : ''}
+          </p>
+        </article>
+
+        <article className="tile">
+          <p className="label">Door</p>
           <p className="value">
-            {show(telemetry.h, whole)}
-            <span className="unit">%RH</span>
+            {t.door === 1 ? 'Open' : t.door === 0 ? 'Closed' : '—'}
+          </p>
+          <p className="sub">
+            Light {show(t.light, whole)}% · counts as open above {show(t.ldr_th, whole)}%
           </p>
           <Sparkline
-            data={history.h ?? []}
-            color="var(--series-humid)"
-            label="Humidity"
-            unit="%RH"
+            data={history.light ?? []}
+            color="var(--series-2)"
+            label="Light inside the box"
+            unit="%"
             format={whole}
           />
         </article>
 
         <article className="tile">
-          <p className="label">Vibration</p>
+          <p className="label">Inside the box</p>
           <p className="value">
-            {show(telemetry.vib, two)}
-            <span className="unit">g</span>
+            {show(t.t, one)}
+            <span className="unit">°C</span>
+          </p>
+          <p className="sub">
+            Humidity {show(t.h, whole)}%{t.hot === 1 ? ' · over 35 °C' : ''}
           </p>
           <Sparkline
-            data={history.vib ?? []}
-            color="var(--series-vib)"
-            label="Vibration"
-            unit="g"
-            format={two}
+            data={history.t ?? []}
+            color="var(--series-1)"
+            label="Temperature inside the box"
+            unit="°C"
+            format={one}
           />
-        </article>
-
-        <article className="tile">
-          <p className="label">Tilt</p>
-          <div className="pair">
-            <div>
-              <p className="value">{show(telemetry.pitch, one)}°</p>
-              <p className="sub">Pitch</p>
-            </div>
-            <div>
-              <p className="value">{show(telemetry.roll, one)}°</p>
-              <p className="sub">Roll</p>
-            </div>
-          </div>
-        </article>
-
-        <article className="tile">
-          <p className="label">Relay</p>
-          <p className="value">
-            {telemetry.relay === 1 ? 'On' : telemetry.relay === 0 ? 'Off' : '—'}
-          </p>
-          <p className="sub" style={{ fontSize: 'var(--text-micro)', color: 'var(--ink-muted)' }}>
-            As reported by the device
-          </p>
         </article>
       </section>
 
-      <ControlPanel relay={telemetry.relay} disabled={offline} send={send} />
+      <div className="lower">
+        <ControlPanel telemetry={t} disabled={offline} send={send} />
+        <EventLog events={events} />
+      </div>
 
       {/* The table view: the relief channel for anyone the colours fail, and
           the quickest way to read exact values during a demo. */}
@@ -127,17 +144,21 @@ export default function Page() {
             </tr>
           </thead>
           <tbody>
-            <tr><th scope="row">Temperature</th><td>{show(telemetry.t, one)} °C</td></tr>
-            <tr><th scope="row">Humidity</th><td>{show(telemetry.h, whole)} %RH</td></tr>
-            <tr><th scope="row">Pitch</th><td>{show(telemetry.pitch, one)}°</td></tr>
-            <tr><th scope="row">Roll</th><td>{show(telemetry.roll, one)}°</td></tr>
-            <tr><th scope="row">Vibration</th><td>{show(telemetry.vib, two)} g</td></tr>
-            <tr><th scope="row">Alarm</th><td>{alarm ? 'Raised' : 'Clear'}</td></tr>
-            <tr><th scope="row">Relay</th><td>{telemetry.relay === 1 ? 'On' : 'Off'}</td></tr>
-            <tr><th scope="row">Firmware</th><td>{telemetry.fw ?? '—'}</td></tr>
+            <tr><th scope="row">State</th><td>{t.st ?? '—'}</td></tr>
+            <tr><th scope="row">Parcel</th><td>{t.parcel === 1 ? 'Present' : 'None'}</td></tr>
+            <tr><th scope="row">Distance</th><td>{showDistance(t.dist)} cm</td></tr>
+            <tr><th scope="row">Empty-box distance</th><td>{empty !== undefined ? empty.toFixed(1) : '—'} cm</td></tr>
+            <tr><th scope="row">Light</th><td>{show(t.light, whole)} %</td></tr>
+            <tr><th scope="row">Door-open threshold</th><td>{show(t.ldr_th, whole)} %</td></tr>
+            <tr><th scope="row">Door</th><td>{t.door === 1 ? 'Open' : 'Closed'}</td></tr>
+            <tr><th scope="row">Latch</th><td>{t.lock === 1 ? 'Engaged' : 'Released'}</td></tr>
+            <tr><th scope="row">Alarm</th><td>{t.alarm === 1 ? (t.mute === 1 ? 'Silenced' : 'Sounding') : 'Clear'}</td></tr>
+            <tr><th scope="row">Temperature</th><td>{show(t.t, one)} °C</td></tr>
+            <tr><th scope="row">Humidity</th><td>{show(t.h, whole)} %</td></tr>
+            <tr><th scope="row">Firmware</th><td>{t.fw ?? '—'}</td></tr>
             <tr>
               <th scope="row">Device uptime</th>
-              <td>{typeof telemetry.up === 'number' ? `${telemetry.up} s` : '—'}</td>
+              <td>{typeof t.up === 'number' ? `${t.up} s` : '—'}</td>
             </tr>
           </tbody>
         </table>

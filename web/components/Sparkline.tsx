@@ -8,7 +8,7 @@ const PAD = 5;           /* room for the 8px current-value marker */
 
 interface Props {
   data: number[];
-  /** CSS custom property holding this metric's hue, e.g. 'var(--series-temp)'. */
+  /** CSS custom property holding this metric's hue, e.g. 'var(--series-1)'. */
   color: string;
   /** Names the series — a single-series chart needs no legend box. */
   label: string;

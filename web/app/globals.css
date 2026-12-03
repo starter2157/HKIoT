@@ -2,7 +2,7 @@
  * Design tokens.
  *
  * Palette values come from the validated reference instance: categorical slots
- * 1-3 (blue, orange, aqua) and the fixed status palette, both checked against
+ * 1-3 (blue = temperature, orange = light, aqua = distance) and the fixed status palette, both checked against
  * these exact surfaces in light and dark. Dark mode is a selected set of steps
  * for the dark surface, not an inverted light mode.
  *
@@ -22,9 +22,9 @@
   --axis:           #c3c2b7;
   --border:         rgba(11, 11, 11, 0.10);
 
-  --series-temp:    #2a78d6;
-  --series-vib:     #eb6834;
-  --series-humid:   #1baf7a;
+  --series-1:    #2a78d6;
+  --series-2:     #eb6834;
+  --series-3:   #1baf7a;
 
   --status-good:    #0ca30c;
   --status-warning: #fab219;
@@ -58,9 +58,9 @@
     --axis:         #383835;
     --border:       rgba(255, 255, 255, 0.10);
 
-    --series-temp:  #3987e5;
-    --series-vib:   #d95926;
-    --series-humid: #199e70;
+    --series-1:  #3987e5;
+    --series-2:   #d95926;
+    --series-3: #199e70;
   }
 }
 
@@ -76,9 +76,9 @@
   --axis:         #383835;
   --border:       rgba(255, 255, 255, 0.10);
 
-  --series-temp:  #3987e5;
-  --series-vib:   #d95926;
-  --series-humid: #199e70;
+  --series-1:  #3987e5;
+  --series-2:   #d95926;
+  --series-3: #199e70;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -97,7 +97,7 @@ body {
 
 /* Visible focus everywhere; the default ring disappears against the plane. */
 :where(a, button, input, [tabindex]):focus-visible {
-  outline: 2px solid var(--series-temp);
+  outline: 2px solid var(--series-1);
   outline-offset: 2px;
   border-radius: 2px;
 }
@@ -189,7 +189,9 @@ body {
 }
 
 .banner[data-state="alarm"] { --state-color: var(--status-critical); }
+.banner[data-state="warn"]  { --state-color: var(--status-warning); }
 .banner[data-state="stale"] { --state-color: var(--status-warning); }
+.banner[data-state="info"]  { --state-color: var(--ink-2); }
 .banner[data-state="ok"]    { --state-color: var(--status-good); }
 
 /* ---- hero -------------------------------------------------------------- */
@@ -269,22 +271,38 @@ body {
   margin-left: 0.15em;
 }
 
-.tile .pair {
-  display: flex;
-  gap: 1.75rem;
-}
-
 /* Whatever ends the tile sits on the baseline, so a row of tiles of unequal
    content still lines up along the bottom. */
 .tile > :last-child { margin-top: auto; }
 
 .tile .spark { margin-top: auto; padding-top: 1rem; }
 
-.tile .pair .sub {
-  font-size: var(--text-micro);
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-  color: var(--ink-muted);
+/* A word like "Waiting" at hero size leaves no room beside it on a phone;
+   stack the trace underneath instead of squeezing it to nothing. */
+@media (max-width: 40rem) {
+  .hero { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* ---- secondary text under figures and values -------------------------- */
+
+.hero .sub,
+.tile .sub {
+  margin: 0.75rem 0 0;
+  font-size: var(--text-small);
+  color: var(--ink-2);
+}
+
+/* ---- controls beside the event log ------------------------------------- */
+
+.lower {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr);
+  gap: clamp(2rem, 1rem + 3vw, 4rem);
+  align-items: start;
+}
+
+@media (max-width: 52rem) {
+  .lower { grid-template-columns: minmax(0, 1fr); }
 }
 
 /* ---- controls ---------------------------------------------------------- */
@@ -360,6 +378,100 @@ body {
   color: var(--ink);
   background: var(--surface);
   border: 1px solid var(--border);
+}
+
+/* ---- action buttons ---------------------------------------------------- */
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.action {
+  appearance: none;
+  font: inherit;
+  font-size: var(--text-small);
+  font-weight: 500;
+  padding: 0.6rem 1.25rem;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: transform var(--duration) var(--ease), opacity var(--duration) var(--ease);
+}
+
+.action:hover:not([disabled]) { transform: translateY(-1px); }
+.action:active:not([disabled]) { transform: translateY(0); }
+
+.action.primary {
+  background: var(--ink);
+  color: var(--surface);
+  border-color: var(--ink);
+}
+
+.action.danger:not([disabled]) {
+  border-color: var(--status-critical);
+  color: var(--status-critical);
+}
+
+.action[disabled] { opacity: 0.4; cursor: not-allowed; }
+
+/* ---- event log --------------------------------------------------------- */
+
+.event-log {
+  padding: var(--space-block) 0 0;
+}
+
+.event-log h2 {
+  margin: 0 0 1rem;
+  font-size: var(--text-micro);
+  font-weight: 500;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.event-log .empty {
+  margin: 0;
+  font-size: var(--text-small);
+  color: var(--ink-muted);
+}
+
+.event-log ol {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  max-height: 20rem;
+  overflow-y: auto;
+  border-top: 1px solid var(--rule);
+}
+
+.event-log li {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--rule);
+  font-size: var(--text-small);
+}
+
+.event-log .dot {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: var(--sev, var(--axis));
+}
+
+.event-log li[data-severity="critical"] { --sev: var(--status-critical); }
+.event-log li[data-severity="warning"]  { --sev: var(--status-warning); }
+.event-log li[data-severity="good"]     { --sev: var(--status-good); }
+.event-log li[data-severity="critical"] .what { font-weight: 600; }
+
+.event-log time {
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
 }
 
 /* ---- table view (the relief channel) ----------------------------------- */

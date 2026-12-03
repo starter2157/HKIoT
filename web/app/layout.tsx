@@ -3,9 +3,9 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'Equipment Monitor',
+  title: 'Parcel Box',
   description:
-    'Live temperature, humidity and motion from an STM32 sensor node, with remote relay control.',
+    'Live state of the smart parcel box: deliveries, lock, door, temperature, and remote unlock.',
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {

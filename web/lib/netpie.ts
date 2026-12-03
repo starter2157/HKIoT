@@ -3,10 +3,13 @@
 import mqtt, { MqttClient } from 'mqtt';
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-import type { Command, ConnectionState, Telemetry } from './types';
+import type { BoxEvent, Command, ConnectionState, Telemetry } from './types';
 
 /** Samples kept per metric. At 1 Hz this is the last minute. */
 const HISTORY_LENGTH = 60;
+
+/** Events kept in the log, newest first. */
+const EVENT_LOG_LENGTH = 30;
 
 /** The device is considered stale if nothing arrives for this long. */
 const STALE_AFTER_MS = 10_000;
@@ -24,7 +27,9 @@ export interface NetpieState {
   telemetry: Telemetry;
   /** Per-metric history, oldest first, for the sparklines. */
   history: Record<string, number[]>;
-  /** Epoch ms of the last message, or null if nothing has arrived. */
+  /** Newest first. */
+  events: BoxEvent[];
+  /** Epoch ms of the last frame of any kind, or null if nothing has arrived. */
   lastSeen: number | null;
   /** True once the device has gone quiet for longer than STALE_AFTER_MS. */
   stale: boolean;
@@ -32,7 +37,7 @@ export interface NetpieState {
 }
 
 /** Metrics worth keeping a history of. */
-const TRACKED = ['t', 'h', 'pitch', 'roll', 'vib'] as const;
+const TRACKED = ['t', 'h', 'dist', 'light'] as const;
 
 function appendSample(
   previous: Record<string, number[]>,
@@ -42,10 +47,11 @@ function appendSample(
 
   for (const key of TRACKED) {
     const value = update[key];
-    if (typeof value !== 'number') continue;
+    // A negative distance means "no echo", not a measurement; leaving it out
+    // keeps the sparkline from diving to the floor every time.
+    if (typeof value !== 'number' || value < 0) continue;
 
-    const series = [...(previous[key] ?? []), value];
-    next[key] = series.slice(-HISTORY_LENGTH);
+    next[key] = [...(previous[key] ?? []), value].slice(-HISTORY_LENGTH);
   }
   return next;
 }
@@ -55,7 +61,7 @@ function appendSample(
  * { data: { ... } }. Accept either, so switching transport does not break the
  * dashboard.
  */
-function unwrap(payload: unknown): Telemetry | null {
+function unwrap(payload: unknown): (Telemetry & { ev?: string }) | null {
   if (typeof payload !== 'object' || payload === null) return null;
 
   const record = payload as Record<string, unknown>;
@@ -63,53 +69,98 @@ function unwrap(payload: unknown): Telemetry | null {
     ? (record.data as Record<string, unknown>)
     : record;
 
-  return body as Telemetry;
+  return body as Telemetry & { ev?: string };
+}
+
+/* ---- demo mode ------------------------------------------------------------ */
+
+interface DemoStep {
+  frame: Telemetry;
+  events: string[];
 }
 
 /**
- * Synthetic telemetry for NEXT_PUBLIC_DEMO=1.
+ * Synthetic box for NEXT_PUBLIC_DEMO=1.
  *
- * Two jobs: building the interface before the hardware exists, and having
- * something to present if the venue's WiFi fails during the demo. It walks a
- * plausible room, and knocks the device about every 40 seconds so the alarm
- * path is visible without anyone shaking the board.
+ * Two jobs: building the interface without hardware, and having something to
+ * present if the venue's WiFi fails. It plays the demo script on a 60-second
+ * loop — a delivery, a break-in, the owner collecting — so every state and
+ * every event shows up without anyone touching the box.
  */
-function demoFrame(tick: number): Telemetry {
-  const shaking = tick % 40 > 34;
-  const wobble = (scale: number, phase: number) =>
-    Math.sin(tick / 9 + phase) * scale;
+function demoStep(tick: number): DemoStep {
+  const s = tick % 60;
+  const events: string[] = [];
+  const at = (second: number, ev: string) => { if (s === second) events.push(ev); };
+
+  at(8, 'delivered');
+  at(20, 'tamper');
+  at(25, 'silenced');
+  at(31, 'locked');
+  at(35, 'unlocked');
+  at(38, 'opened');
+  at(44, 'picked_up');
+  at(47, 'locked');
+  at(52, 'hot');
+
+  const parcel = s >= 8 && s < 44;
+  const doorOpen = (s >= 20 && s < 28) || (s >= 38 && s < 43);
+  let st: Telemetry['st'] = 'LOCKED';
+  if (s >= 20 && s < 31) st = 'ALARM';
+  else if (s >= 35 && s < 38) st = 'UNLOCKED';
+  else if (s >= 38 && s < 47) st = 'OPEN';
+
+  const temp = s >= 50 ? 35.2 + (s - 50) * 0.1 : 31 + Math.sin(tick / 9) * 0.6;
+  const jitter = () => (Math.random() - 0.5) * 0.4;
 
   return {
-    type: 'D',
-    t: Number((26.5 + wobble(1.4, 0)).toFixed(1)),
-    h: Math.round(58 + wobble(5, 1.3)),
-    pitch: Number((wobble(2.5, 2.1) + (shaking ? 34 : 0)).toFixed(1)),
-    roll: Number((wobble(1.8, 0.7)).toFixed(1)),
-    vib: Number((shaking ? 0.22 + Math.random() * 0.1 : 0.01 + Math.random() * 0.03).toFixed(2)),
-    alarm: shaking ? 1 : 0,
-    relay: shaking || 26.5 + wobble(1.4, 0) > 28 ? 1 : 0,
+    events,
+    frame: {
+      type: 'D',
+      st,
+      parcel: parcel ? 1 : 0,
+      dist: Number(((parcel ? 15.2 : 25.0) + jitter()).toFixed(1)),
+      light: doorOpen ? 88 + Math.round(Math.random() * 6) : 6 + Math.round(Math.random() * 3),
+      door: doorOpen ? 1 : 0,
+      lock: st === 'LOCKED' || st === 'ALARM' ? 1 : 0,
+      alarm: st === 'ALARM' ? 1 : 0,
+      mute: st === 'ALARM' && s >= 25 ? 1 : 0,
+      hot: temp > 35 ? 1 : 0,
+      t: Number(temp.toFixed(1)),
+      h: Math.round(56 + Math.sin(tick / 13) * 3),
+    },
   };
 }
+
+/* ---- hook ----------------------------------------------------------------- */
 
 export function useNetpie(): NetpieState {
   const [connection, setConnection] = useState<ConnectionState>('connecting');
   const [telemetry, setTelemetry] = useState<Telemetry>({});
   const [history, setHistory] = useState<Record<string, number[]>>({});
+  const [events, setEvents] = useState<BoxEvent[]>([]);
   const [lastSeen, setLastSeen] = useState<number | null>(null);
   const [stale, setStale] = useState(false);
 
   const clientRef = useRef<MqttClient | null>(null);
+  const eventId = useRef(0);
+
+  const recordEvent = useCallback((ev: string) => {
+    const entry: BoxEvent = { id: ++eventId.current, ev, at: Date.now() };
+    setEvents((current) => [entry, ...current].slice(0, EVENT_LOG_LENGTH));
+  }, []);
 
   useEffect(() => {
     if (process.env.NEXT_PUBLIC_DEMO === '1') {
       setConnection('online');
+      setTelemetry((current) => ({ ...current, fw: 'demo', ldr_th: 50, empty: 25.0 }));
       let tick = 0;
       const timer = window.setInterval(() => {
-        const update = demoFrame(tick++);
-        setTelemetry((current) => ({ ...current, ...update, fw: '0.1.0', up: tick }));
+        const { frame, events: fired } = demoStep(tick++);
+        setTelemetry((current) => ({ ...current, ...frame, up: tick }));
+        setHistory((current) => appendSample(current, frame));
+        fired.forEach(recordEvent);
         setLastSeen(Date.now());
         setStale(false);
-        setHistory((current) => appendSample(current, update));
       }, 1000);
       return () => window.clearInterval(timer);
     }
@@ -155,13 +206,21 @@ export function useNetpie(): NetpieState {
       const update = unwrap(parsed);
       if (!update) return;
 
-      setTelemetry((current) => ({ ...current, ...update }));
       setLastSeen(Date.now());
       setStale(false);
 
-      // Status frames carry no measurements; adding them to the history would
-      // duplicate the previous point and flatten the sparklines.
-      if (update.type !== 'S') {
+      // An event is a moment, not a reading: it goes to the log and must not
+      // overwrite the box's state.
+      if (update.type === 'E') {
+        if (typeof update.ev === 'string') recordEvent(update.ev);
+        return;
+      }
+
+      setTelemetry((current) => ({ ...current, ...update }));
+
+      // Status frames carry settings, not measurements; adding them to the
+      // history would duplicate the previous point and flatten the sparklines.
+      if (update.type === 'D') {
         setHistory((current) => appendSample(current, update));
       }
     });
@@ -170,7 +229,7 @@ export function useNetpie(): NetpieState {
       client.end(true);
       clientRef.current = null;
     };
-  }, []);
+  }, [recordEvent]);
 
   // A connected broker says nothing about whether the device is still alive;
   // only the arrival of frames does.
@@ -187,5 +246,5 @@ export function useNetpie(): NetpieState {
     client.publish(TOPIC_COMMAND, JSON.stringify(command));
   }, []);
 
-  return { connection, telemetry, history, lastSeen, stale, send };
+  return { connection, telemetry, history, events, lastSeen, stale, send };
 }
