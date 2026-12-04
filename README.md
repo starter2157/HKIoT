@@ -88,9 +88,10 @@ and fill in your own WiFi and NETPIE keys — `config.h` is gitignored.
 
 ## Status
 
-- [ ] Peripherals brought up individually
-- [ ] Protocol implemented on both ends
-- [ ] End-to-end reading visible on dashboard
-- [ ] Downlink control (dashboard → relay)
-- [ ] Alarm logic + hardening
-- [ ] Report, demo rehearsal, backup video
+- [x] Peripherals brought up individually
+- [x] Protocol implemented on both ends
+- [x] End-to-end reading visible on dashboard
+- [x] Downlink control (dashboard → box: unlock, lock, silence, calibration)
+- [x] Parcel, lock and tamper logic tested on the bench ([test plan](docs/SETUP.md#45-ทดสอบทีละฟังก์ชัน))
+- [ ] Assemble into the box and calibrate in the demo room
+- [ ] Set `DEBUG_ECHO` to 0, report, demo rehearsal, backup video

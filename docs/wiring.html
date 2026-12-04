@@ -188,7 +188,7 @@ button:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
       <tr><td>อีกขา + 10 kΩ</td><td>PA0 (ADC1 IN0)</td><td class="mono">A0 · CN8</td></tr>
       <tr><td>ปลาย 10 kΩ</td><td>แถว GND</td><td></td></tr>
     </tbody></table>
-    <p class="note">ติด LDR ในท่อสีดำหันไปทางประตู ไม่หันหาช่องหย่อนพัสดุ</p>
+    <p class="note">ติด LDR ในท่อสีดำหันไปทางประตู ไม่หันหาช่องหย่อนพัสดุ ไม่มี 10 kΩ ใช้ 4.7–5 kΩ แทนได้ ค่าแสงตอนเปิดจะต่ำลงนิดหน่อย ให้ลด <code>ldr_th</code> ตามตอนปรับตั้งค่า</p>
   </article>
 
   <article class="card" data-part="dht" tabindex="0">
@@ -221,7 +221,7 @@ button:focus-visible{outline:2px solid var(--sig);outline-offset:2px}
       <tr><td>Buzzer − → ขา C</td><td>2N2222 / BC547</td><td></td></tr>
       <tr><td>ขา E</td><td>แถว GND</td><td></td></tr>
     </tbody></table>
-    <p class="note">ทดสอบก่อนว่าเป็น active buzzer: ต่อตรง 5V–GND ถ้าดังต่อเนื่องใช้ได้</p>
+    <p class="note">buzzer สองสาย: แดง = +, ดำ = − ทดสอบก่อนว่าเป็น active buzzer: ต่อตรง 5V–GND ถ้าดังต่อเนื่องใช้ได้ ขาทรานซิสเตอร์ (ด้านแบนหันเข้าหาตัว): 2N2222 = E B C, BC547 = C B E ถ้าไม่มีทรานซิสเตอร์ ต่อแดงเข้า D4 ดำลง GND ตรงๆ ได้ แต่เสียงเบากว่า</p>
   </article>
 
   <article class="card" data-part="led" tabindex="0">

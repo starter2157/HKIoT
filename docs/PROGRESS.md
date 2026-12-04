@@ -86,3 +86,45 @@ the three sensors has been powered.
 
 **Next week.** Flash the STM32, bring up MPU6050 then DHT11 on the console,
 wire STM32 ↔ ESP32 for live readings on the dashboard, then the relay.
+
+## Week of 2026-11-30
+
+**Done this week.** The project changed direction and now works end to end on
+real hardware. The MPU6050 never answered on the bench, so the equipment
+monitor became a **Smart Parcel Box** built from parts we already had:
+HY-SRF05 (parcel present), LDR (door opened), DHT11 (temperature inside), two
+servos (latch and "parcel waiting" flag), buzzer, status LED and a KY-019 relay
+switching a USB lamp as the alarm beacon. The serial protocol (now v2.0), the
+ESP32 bridge and the NETPIE setup carried over; the dashboard was rebuilt
+around the parcel, lock and event log.
+
+We created the STM32CubeIDE project ourselves from the walkthrough in
+`docs/SETUP.md` § 1 (TIM3 servo PWM, TIM4 PWM-input for the echo, ADC1 for the
+LDR, I2C1 removed). All parcel and lock decisions live in `parcel.c`, which has
+no HAL dependency and is covered by host tests — 184 checks across
+`test_proto`, `test_parcel` and `test_interop`.
+
+On the bench every function in the test plan (`docs/SETUP.md` § 4.5) passed:
+delivery, pickup, auto-relock, the 30-second unlock window, tamper alarm with
+buzzer and beacon, silencing from the dashboard and from the USER button,
+recalibration, the light threshold, and live temperature and humidity.
+
+Found and fixed during bring-up:
+- **Commands stopped reaching the STM32.** A single receive error on USART1
+  made the HAL abort the DMA reception, and nothing restarted it. Firmware
+  0.2.1 re-arms reception after any error and pulls PA10 up so the line does
+  not float while the ESP32 resets.
+- **A silent bridge was ambiguous.** The ESP32 printed nothing when frames
+  arrived, which looked the same as nothing arriving. It now reports
+  `link: N bytes, N published …` every 10 seconds.
+- **Dashboard flickering between connected and unreachable** was two pages
+  sharing one NETPIE Client ID; only one viewer can be open at a time.
+- The HY-SRF05 echo can go straight to D10: PB6 is 5 V tolerant (FT) on the
+  F411, so the voltage divider is optional.
+
+**Blocked / at risk.** Nothing blocking. The TA still needs to be told about
+the sensor change from the original proposal.
+
+**Next week.** Mount everything in the box, set the servo angles and the light
+threshold in the demo room, set `DEBUG_ECHO` to 0, write the report (each
+member's section), rehearse the 4-minute demo and record a backup video.
