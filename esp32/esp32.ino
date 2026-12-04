@@ -41,6 +41,10 @@ static const uint32_t RECONNECT_MAX_MS = 30000;
    it can finish, which never converges. */
 static const uint32_t WIFI_RETRY_MS = 10000;
 
+/* How often to report what the STM32 link delivered. A bridge that is working
+   is otherwise silent, which looks exactly like a bridge receiving nothing. */
+static const uint32_t LINK_REPORT_MS = 10000;
+
 static WiFiClient   net;
 static PubSubClient mqtt(net);
 
@@ -50,6 +54,13 @@ static uint32_t reconnectDelay = RECONNECT_MIN_MS;
 static uint32_t nextAttempt = 0;
 static uint32_t nextWifiAttempt = 0;
 static bool     wifiUp = false;
+
+/* Link counters since the last report. */
+static uint32_t rxBytes = 0;
+static uint32_t rxPublished = 0;
+static uint32_t rxNotSent = 0;
+static uint32_t rxDropped = 0;
+static uint32_t nextLinkReport = LINK_REPORT_MS;
 
 /* ---- helpers ----------------------------------------------------------- */
 
@@ -95,8 +106,10 @@ static void publishPayload(char type, char *payload)
 
   char out[256];
   size_t n = serializeJson(doc, out, sizeof(out));
-  if (n > 0 && mqtt.connected()) {
-    mqtt.publish(TOPIC_PUBLISH, out);
+  if (n > 0 && mqtt.connected() && mqtt.publish(TOPIC_PUBLISH, out)) {
+    rxPublished++;
+  } else {
+    rxNotSent++;
   }
 }
 
@@ -220,6 +233,7 @@ static void pumpSerial()
 {
   while (Serial1.available() > 0) {
     char c = (char)Serial1.read();
+    rxBytes++;
 
     if (c == '\n' || c == '\r') {
       if (lineLen > 0) {
@@ -231,6 +245,7 @@ static void pumpSerial()
         if (frameVerify(line, &type, payload, sizeof(payload))) {
           publishPayload(type, payload);
         } else {
+          rxDropped++;
           Serial.printf("dropped: %s\n", line);
         }
       }
@@ -240,6 +255,27 @@ static void pumpSerial()
       lineLen = 0;   /* overlong: resynchronise on the next frame */
     }
   }
+}
+
+/**
+ * Every LINK_REPORT_MS, say what arrived from the STM32.
+ *
+ * "0 bytes" means nothing reaches GPIO18: check the wire from the Nucleo's D8
+ * (PA9), a shared GND, and that TX and RX are not swapped. Bytes but no frames
+ * means a baud-rate mismatch or a noisy line.
+ */
+static void reportLink()
+{
+  if ((int32_t)(millis() - nextLinkReport) < 0) {
+    return;
+  }
+  nextLinkReport = millis() + LINK_REPORT_MS;
+
+  Serial.printf("link: %lu bytes, %lu published, %lu not sent, %lu bad frames%s\n",
+                (unsigned long)rxBytes, (unsigned long)rxPublished,
+                (unsigned long)rxNotSent, (unsigned long)rxDropped,
+                rxBytes == 0 ? "  <- nothing from the STM32 (check D8 -> GPIO18, GND)" : "");
+  rxBytes = rxPublished = rxNotSent = rxDropped = 0;
 }
 
 /* ---- arduino ----------------------------------------------------------- */
@@ -264,4 +300,5 @@ void loop()
   ensureMqtt();
   mqtt.loop();
   pumpSerial();
+  reportLink();
 }
