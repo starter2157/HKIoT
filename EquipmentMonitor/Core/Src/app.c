@@ -23,7 +23,7 @@ extern TIM_HandleTypeDef  htim4;    /* ultrasonic echo timing   */
 extern UART_HandleTypeDef huart1;   /* link to the ESP32        */
 extern UART_HandleTypeDef huart2;   /* ST-LINK console          */
 
-#define FIRMWARE_VERSION    "0.2.0"
+#define FIRMWARE_VERSION    "0.2.1"
 
 /* Pins. These must match docs/SETUP.md § 2 and the CubeMX configuration. */
 #define RELAY_PORT          GPIOC
@@ -126,6 +126,9 @@ static ultrasonic_t sonar = {
 
 static uint8_t rx_dma[RX_DMA_BUF];
 
+/* USART1 receive errors seen by the interrupt; the uplink task reports them. */
+static volatile uint32_t rx_errors;
+
 /** osDelay returns a status, so it needs a wrapper to match dht11_read's
     delay callback type. */
 static void delay_ms(uint32_t ms)
@@ -151,6 +154,17 @@ static void echo(const char *frame)
     app_log("\r");
 }
 #endif
+
+/**
+ * (Re)arm USART1 reception into rx_dma. The half-transfer interrupt is turned
+ * off so each callback carries a whole idle-terminated burst.
+ */
+static void link_rx_start(void)
+{
+    if (HAL_UARTEx_ReceiveToIdle_DMA(&huart1, rx_dma, RX_DMA_BUF) == HAL_OK) {
+        __HAL_DMA_DISABLE_IT(huart1.hdmarx, DMA_IT_HT);
+    }
+}
 
 /** Replace the single value in a depth-1 queue. */
 static void publish_latest(osMessageQueueId_t q, const void *msg)
@@ -391,6 +405,21 @@ static void task_uplink(void *arg)
         if (osMessageQueueGet(qData, &data, NULL, 0) == osOK) {
             transmit(frame, proto_format_data(frame, sizeof(frame), &data));
         }
+#if DEBUG_ECHO
+        {
+            static uint32_t errors_reported;
+            uint32_t        errors = rx_errors;
+
+            if (errors != errors_reported) {
+                char msg[48];
+
+                snprintf(msg, sizeof(msg), "link rx errors: %lu (receive restarted)\r\n",
+                         (unsigned long)errors);
+                app_log(msg);
+                errors_reported = errors;
+            }
+        }
+#endif
         next += UPLINK_PERIOD_MS;
     }
 }
@@ -454,8 +483,23 @@ void app_uart_rx_event(UART_HandleTypeDef *huart, uint16_t size)
         }
     }
 
-    HAL_UARTEx_ReceiveToIdle_DMA(&huart1, rx_dma, RX_DMA_BUF);
-    __HAL_DMA_DISABLE_IT(huart1.hdmarx, DMA_IT_HT);
+    link_rx_start();
+}
+
+/**
+ * A receive error on the ESP32 link — noise, a framing error while the ESP32
+ * resets, an overrun — makes the HAL abort the DMA reception, and nothing
+ * restarts it: the STM32 would keep sending but never hear another command.
+ * Re-arm it. For errors the HAL treats as non-blocking the reception is still
+ * running, the call returns HAL_BUSY, and nothing changes.
+ */
+void HAL_UART_ErrorCallback(UART_HandleTypeDef *huart)
+{
+    if (huart->Instance != huart1.Instance) {
+        return;
+    }
+    rx_errors++;
+    link_rx_start();
 }
 
 /**
@@ -497,8 +541,12 @@ void app_create_tasks(void)
     servo_start(&htim3, SERVO_LATCH);
     servo_start(&htim3, SERVO_FLAG);
 
-    HAL_UARTEx_ReceiveToIdle_DMA(&huart1, rx_dma, RX_DMA_BUF);
-    __HAL_DMA_DISABLE_IT(huart1.hdmarx, DMA_IT_HT);
+    /* PA10 has no pull in the CubeMX pin setup, so while the ESP32 is unplugged
+       or resetting the line floats and the UART reads noise. Hold it at the
+       idle (high) level. Set here rather than in usart.c so regenerating the
+       CubeMX project keeps it. */
+    MODIFY_REG(GPIOA->PUPDR, GPIO_PUPDR_PUPD10, GPIO_PUPDR_PUPD10_0);
+    link_rx_start();
 
     app_log("\r\n--- smart parcel box " FIRMWARE_VERSION " ---\r\n");
 
