@@ -12,6 +12,7 @@ esp32/config.h
 **/Debug/
 **/Release/
 .metadata/
+*.launch
 *.o
 *.d
 *.su
@@ -27,6 +28,7 @@ esp32/build/
 # Host test binaries
 tests/test_proto
 tests/test_control
+tests/test_parcel
 tests/test_interop
 tests/*.o
 tests/*.dSYM/
