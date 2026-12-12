@@ -41,7 +41,7 @@ each half testable on its own.
 | Micro servo ×2 | door latch, "parcel waiting" flag | TIM3 PWM |
 | Buzzer | delivery chirp, tamper alarm | GPIO |
 | Status LED | locked / unlocked | GPIO |
-| KY-019 relay + USB light | alarm beacon | GPIO |
+| KY-019 relay + USB light | lit while the door is open, flashes on alarm | GPIO |
 
 Wiring and pin assignments: [docs/SETUP.md § 2](docs/SETUP.md#2-การต่อวงจร-wiring)
 

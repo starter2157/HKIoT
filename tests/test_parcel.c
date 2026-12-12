@@ -252,7 +252,8 @@ static void test_silence_then_rearm(void)
     command(&p, "silence", 0);
     memset(&t, 0, sizeof(t));
     run(&p, scene(EMPTY_CM10, BRIGHT), 1000, &t);
-    expect("quiet", t.buzzer_on == 0 && t.beacon_on == 0);
+    expect("quiet", t.buzzer_on == 0);
+    expect("lamp steady, door still open", t.beacon_on > 0 && t.beacon_off == 0);
     parcel_snapshot(&p, &d);
     expect("reported as muted", d.alarm == 1 && d.mute == 1);
 
@@ -302,6 +303,28 @@ static void test_unlock_collect_and_relock(void)
     run(&p, scene(EMPTY_CM10, DARK), 4000, &t);
     expect("picked up once shut", saw(&t, "picked_up") && !t.last.flag_up);
     expect("relocked by itself", p.state == PARCEL_LOCKED && t.last.latch_locked);
+}
+
+static void test_lamp_lights_while_door_open(void)
+{
+    parcel_t p;
+    trace_t  t = {0};
+
+    printf("lamp follows the door\n");
+    armed_with_parcel(&p);
+    expect("dark while shut", !t.last.beacon);
+
+    command(&p, "unlock", 0);
+    run(&p, scene(PARCEL_CM10, BRIGHT), 2000, &t);
+    expect("door seen open", p.state == PARCEL_OPEN);
+
+    memset(&t, 0, sizeof(t));
+    run(&p, scene(PARCEL_CM10, BRIGHT), 2000, &t);
+    expect("lamp steady while open", t.beacon_on > 0 && t.beacon_off == 0);
+
+    memset(&t, 0, sizeof(t));
+    run(&p, scene(PARCEL_CM10, DARK), 1000, &t);
+    expect("lamp off once shut", !t.last.beacon);
 }
 
 static void test_unlock_window_expires(void)
@@ -581,6 +604,7 @@ int main(void)
     test_silence_then_rearm();
     test_local_button_silences_once();
     test_unlock_collect_and_relock();
+    test_lamp_lights_while_door_open();
     test_unlock_window_expires();
     test_lock_command();
     test_unlock_during_alarm();

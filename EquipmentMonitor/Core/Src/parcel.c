@@ -343,7 +343,9 @@ void parcel_update(parcel_t *p, const parcel_input_t *in, parcel_output_t *out)
     out->latch_locked = p->state == PARCEL_LOCKED || p->state == PARCEL_ALARM;
     out->flag_up      = p->parcel;
     out->buzzer       = sounding ? blink(p, 250) : chirp_active(p);
-    out->beacon       = sounding && blink(p, 500);
+    /* The relay lamp flashes during an alarm and otherwise lights the open box.
+     * Mount it where the LDR cannot see it, or the door never reads as shut. */
+    out->beacon       = sounding ? blink(p, 500) : p->door_open;
 
     if (p->state == PARCEL_ALARM) {
         out->led = blink(p, 125);
