@@ -1,11 +1,16 @@
 # STM32 ↔ ESP32 serial protocol
 
-**Version 2.0 — parcel box.** Agree on this before writing either side. Both halves
+**Version 2.1 — parcel box.** Agree on this before writing either side. Both halves
 can then be built in parallel and tested alone against a serial terminal.
 
 > v1.0 carried the equipment monitor's tilt and vibration fields. v2.0 replaces
 > the message contents; the framing, checksum and MQTT topics are unchanged, and
 > the ESP32 bridge needed no change because it translates fields generically.
+>
+> v2.1 adds **test mode** (`st=TEST`, the `test`/`latch`/`flag`/`buzz`/`led`/`lamp`
+> commands, their echo in `S`, and the `test_start`/`test_end` events). It is
+> purely additive: a v2.0 STM32 ignores the new command keys, and the bridge
+> again needed no change.
 
 ## Link
 
@@ -40,7 +45,7 @@ Lines are at most 120 characters.
 
 | Key | Unit | Meaning |
 |---|---|---|
-| `st` | — | lock state: `LOCKED`, `UNLOCKED`, `OPEN` or `ALARM` |
+| `st` | — | lock state: `LOCKED`, `UNLOCKED`, `OPEN`, `ALARM`, or `TEST` while test mode is on |
 | `parcel` | 0/1 | a parcel is in the box |
 | `dist` | cm | ultrasonic distance to the floor, 1 decimal; `-1.0` = no echo |
 | `light` | % | light inside the box, 0-100 |
@@ -73,6 +78,8 @@ dashboard self-corrects within a second if a command is lost.
 | `locked` | the box locked itself or was locked |
 | `hot` | the inside crossed 35 °C |
 | `calibrated` | the empty-box distance was (re)measured |
+| `test_start` | test mode began; the automatic logic is paused |
+| `test_end` | test mode ended, by command or after 120 s without a test command |
 
 ```
 #E,ev=delivered*23
@@ -91,15 +98,27 @@ so the receiver stamps the time of arrival.
 | `silence` | `1` — stop the alarm sounding |
 | `ldr_th` | `0`-`100` — light % above which the door counts as open |
 | `cal` | `1` — re-measure the empty-box distance (box empty, door shut) |
+| `test` | `1` — enter test mode, `0` — leave it (back to `OPEN`, re-arms once the door is shut 3 s) |
+| `latch` | test mode only: `1` latch servo to the locked angle, `0` to the open angle |
+| `flag` | test mode only: `1` flag servo up, `0` down |
+| `buzz` | test mode only: `1` buzzer on, `0` off |
+| `led` | test mode only: `1` status LED on, `0` off |
+| `lamp` | test mode only: `1` relay (USB lamp) on, `0` off |
 
 Keys are optional; send only what you want done. A flag key is honoured only as
-exactly `1`, and an out-of-range `ldr_th` is dropped.
+exactly `1`, a test-mode key only as exactly `0` or `1`, and an out-of-range
+`ldr_th` is dropped. While test mode is on, `unlock`, `lock` and `silence` are
+ignored; the output keys are ignored whenever it is off.
 
 ```
 #C,unlock=1*73
 #C,silence=1*18
 #C,ldr_th=45*6A
 #C,cal=1*0D
+#C,test=1*75
+#C,latch=0*10
+#C,lamp=1*73
+#C,test=0*74
 ```
 
 ### `S` — status, STM32 → ESP32, at boot, every 60 s, and after a settings change
@@ -110,9 +129,11 @@ exactly `1`, and an out-of-range `ldr_th` is dropped.
 | `up` | uptime in seconds |
 | `ldr_th` | current door-open threshold, % |
 | `empty` | calibrated empty-box distance, cm; `-1.0` until measured |
+| `test`, `latch`, `flag`, `buzz`, `led`, `lamp` | **only while test mode is on**: `test=1` and each output's current state, 0/1. Sent again after every test command, so the dashboard shows what the box actually did |
 
 ```
 #S,fw=0.2.0,up=1423,ldr_th=50,empty=25.0*21
+#S,fw=0.3.0,up=75,ldr_th=50,empty=25.0,test=1,latch=0,flag=1,buzz=0,led=0,lamp=1*25
 ```
 
 Lets the dashboard show the calibration and detect a silent STM32.

@@ -23,7 +23,7 @@ extern TIM_HandleTypeDef  htim4;    /* ultrasonic echo timing   */
 extern UART_HandleTypeDef huart1;   /* link to the ESP32        */
 extern UART_HandleTypeDef huart2;   /* ST-LINK console          */
 
-#define FIRMWARE_VERSION    "0.2.1"
+#define FIRMWARE_VERSION    "0.3.0"
 
 /* Pins. These must match docs/SETUP.md § 2 and the CubeMX configuration. */
 #define RELAY_PORT          GPIOC
@@ -250,6 +250,12 @@ static void post_status(const parcel_t *box)
     m.status.uptime_s   = osKernelGetTickCount() / 1000u;
     m.status.ldr_th     = box->ldr_th;
     m.status.empty_cm10 = box->empty_cm10;
+    m.status.test       = box->test;
+    m.status.latch      = box->test_out.latch_locked;
+    m.status.flag       = box->test_out.flag_up;
+    m.status.buzz       = box->test_out.buzzer;
+    m.status.led        = box->test_out.led;
+    m.status.lamp       = box->test_out.beacon;
     (void)osMessageQueuePut(qUplink, &m, 0, 0);
 }
 

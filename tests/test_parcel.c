@@ -96,6 +96,12 @@ static void command(parcel_t *p, const char *what, uint8_t value)
     if (strcmp(what, "silence") == 0) c.has_silence = true;
     if (strcmp(what, "cal") == 0)     c.has_cal = true;
     if (strcmp(what, "ldr_th") == 0) { c.has_ldr_th = true; c.ldr_th = value; }
+    if (strcmp(what, "test") == 0)  { c.has_test = true;  c.test = value != 0; }
+    if (strcmp(what, "latch") == 0) { c.has_latch = true; c.latch = value != 0; }
+    if (strcmp(what, "flag") == 0)  { c.has_flag = true;  c.flag = value != 0; }
+    if (strcmp(what, "buzz") == 0)  { c.has_buzz = true;  c.buzz = value != 0; }
+    if (strcmp(what, "led") == 0)   { c.has_led = true;   c.led = value != 0; }
+    if (strcmp(what, "lamp") == 0)  { c.has_lamp = true;  c.lamp = value != 0; }
     parcel_apply_cmd(p, &c);
 }
 
@@ -405,6 +411,125 @@ static void test_hot_with_hysteresis(void)
     expect("warns again", count_of(&t, "hot") == 2);
 }
 
+/* ---- test mode ------------------------------------------------------------ */
+
+static void test_test_mode_drives_each_output(void)
+{
+    parcel_t p;
+    trace_t  t = {0};
+
+    printf("test mode: each output\n");
+    armed(&p);
+    p.config_changed = false;
+    command(&p, "test", 1);
+    run(&p, scene(EMPTY_CM10, DARK), 100, &t);
+    expect("announced", saw(&t, "test_start"));
+    expect("in test mode", p.test);
+    expect("latch starts where it was", t.last.latch_locked);
+    expect("everything else starts off",
+           !t.last.flag_up && !t.last.buzzer && !t.last.led && !t.last.beacon);
+    expect("asks for a status frame", p.config_changed);
+
+    command(&p, "latch", 0);
+    command(&p, "flag", 1);
+    command(&p, "buzz", 1);
+    command(&p, "led", 1);
+    command(&p, "lamp", 1);
+    t = (trace_t){0};
+    run(&p, scene(EMPTY_CM10, DARK), 1000, &t);
+    expect("latch opens", !t.last.latch_locked);
+    expect("flag rises", t.last.flag_up);
+    expect("buzzer holds on", t.buzzer_off == 0 && t.buzzer_on > 0);
+    expect("LED on", t.last.led);
+    expect("lamp holds on", t.beacon_off == 0 && t.beacon_on > 0);
+
+    command(&p, "buzz", 0);
+    command(&p, "lamp", 0);
+    t = (trace_t){0};
+    run(&p, scene(EMPTY_CM10, DARK), 500, &t);
+    expect("buzzer off again", t.buzzer_on == 0);
+    expect("lamp off again", t.beacon_on == 0);
+}
+
+static void test_test_mode_pauses_the_logic(void)
+{
+    parcel_t     p;
+    trace_t      t = {0};
+    proto_data_t d;
+
+    printf("test mode: logic paused\n");
+    armed(&p);
+    command(&p, "test", 1);
+    run(&p, scene(PARCEL_CM10, BRIGHT), 3000, &t);
+    expect("an open lid is not tamper", !saw(&t, "tamper") && p.test);
+    run(&p, scene(PARCEL_CM10, DARK), 3000, &t);
+    expect("an object is not a delivery", !saw(&t, "delivered") && !p.parcel);
+
+    command(&p, "unlock", 0);
+    command(&p, "silence", 0);
+    run(&p, scene(EMPTY_CM10, BRIGHT), 2000, &t);
+    expect("unlock ignored", !saw(&t, "unlocked"));
+
+    parcel_snapshot(&p, &d);
+    expect("reports TEST", strcmp(d.state, "TEST") == 0);
+    expect("sensors still live", d.dist_cm10 == EMPTY_CM10 && d.light == BRIGHT && d.door == 1);
+    expect("no alarm reported", d.alarm == 0 && d.mute == 0);
+}
+
+static void test_outputs_ignored_outside_test_mode(void)
+{
+    parcel_t p;
+    trace_t  t = {0};
+
+    printf("test mode: outputs need it\n");
+    armed(&p);
+    command(&p, "latch", 0);
+    command(&p, "buzz", 1);
+    run(&p, scene(EMPTY_CM10, DARK), 500, &t);
+    expect("latch stays locked", t.last.latch_locked && p.state == PARCEL_LOCKED);
+    expect("buzzer stays quiet", t.buzzer_on == 0);
+}
+
+static void test_leaving_test_mode_rearms(void)
+{
+    parcel_t p;
+    trace_t  t = {0};
+
+    printf("test mode: leaving\n");
+    armed(&p);
+    command(&p, "test", 1);
+    command(&p, "latch", 0);
+    command(&p, "buzz", 1);
+    run(&p, scene(EMPTY_CM10, BRIGHT), 2000, &t);
+
+    command(&p, "test", 0);
+    t = (trace_t){0};
+    run(&p, scene(EMPTY_CM10, BRIGHT), 1000, &t);
+    expect("announced", saw(&t, "test_end") && !p.test);
+    expect("back to automatic, door open", p.state == PARCEL_OPEN);
+    expect("buzzer released", t.buzzer_on == 0);
+    expect("no tamper for the open lid", !saw(&t, "tamper"));
+
+    run(&p, scene(EMPTY_CM10, DARK), 4000, &t);
+    expect("relocks once shut", p.state == PARCEL_LOCKED && t.last.latch_locked);
+}
+
+static void test_test_mode_times_out(void)
+{
+    parcel_t p;
+    trace_t  t = {0};
+
+    printf("test mode: timeout\n");
+    armed(&p);
+    command(&p, "test", 1);
+    run(&p, scene(EMPTY_CM10, DARK), PARCEL_TEST_TIMEOUT_MS - 1000, &t);
+    command(&p, "led", 1);   /* any test command restarts the clock */
+    run(&p, scene(EMPTY_CM10, DARK), PARCEL_TEST_TIMEOUT_MS - 1000, &t);
+    expect("still testing while in use", p.test);
+    run(&p, scene(EMPTY_CM10, DARK), 2000, &t);
+    expect("ends by itself", !p.test && saw(&t, "test_end"));
+}
+
 /* ---- what reaches the wire ----------------------------------------------- */
 
 static void test_every_event_name_fits_an_event_frame(void)
@@ -413,7 +538,7 @@ static void test_every_event_name_fits_an_event_frame(void)
        A name that slipped through would vanish silently on the box. */
     static const char *names[] = {
         "delivered", "picked_up", "tamper", "unlocked", "opened",
-        "locked", "silenced", "hot", "calibrated",
+        "locked", "silenced", "hot", "calibrated", "test_start", "test_end",
     };
     char frame[PROTO_MAX_FRAME + 2];
 
@@ -436,6 +561,12 @@ static void test_snapshot_fits_a_frame(void)
     expect("state", strcmp(d.state, "LOCKED") == 0);
     expect("parcel", d.parcel == 1 && d.lock == 1 && d.door == 0);
     expect("formats", proto_format_data(frame, sizeof(frame), &d) > 0);
+
+    command(&p, "test", 1);
+    command(&p, "latch", 0);
+    parcel_snapshot(&p, &d);
+    expect("test snapshot formats", proto_format_data(frame, sizeof(frame), &d) > 0);
+    expect("lock follows the test latch", d.lock == 0);
 }
 
 int main(void)
@@ -456,6 +587,11 @@ int main(void)
     test_light_threshold_command();
     test_recalibrate_command();
     test_hot_with_hysteresis();
+    test_test_mode_drives_each_output();
+    test_test_mode_pauses_the_logic();
+    test_outputs_ignored_outside_test_mode();
+    test_leaving_test_mode_rearms();
+    test_test_mode_times_out();
     test_every_event_name_fits_an_event_frame();
     test_snapshot_fits_a_frame();
 

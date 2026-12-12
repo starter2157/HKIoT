@@ -170,6 +170,18 @@ int proto_format_status(char *out, size_t cap, const proto_status_t *st)
     if (n < 0 || (size_t)n >= sizeof(body)) {
         return -1;
     }
+
+    /* Only in test mode, so the everyday status frame stays as the spec shows. */
+    if (st->test) {
+        int m = snprintf(body + n, sizeof(body) - (size_t)n,
+                         ",test=1,latch=%u,flag=%u,buzz=%u,led=%u,lamp=%u",
+                         (unsigned)(st->latch ? 1u : 0u), (unsigned)(st->flag ? 1u : 0u),
+                         (unsigned)(st->buzz ? 1u : 0u), (unsigned)(st->led ? 1u : 0u),
+                         (unsigned)(st->lamp ? 1u : 0u));
+        if (m < 0 || (size_t)(n + m) >= sizeof(body)) {
+            return -1;
+        }
+    }
     return finish_frame(out, cap, body);
 }
 
@@ -202,6 +214,20 @@ static bool is_one(const char *value)
     return parse_fixed(value, 1, &v) && v == 1;
 }
 
+/**
+ * A test-mode switch: exactly "0" or "1". Anything else leaves @p has false,
+ * so a garbled value never moves a servo.
+ */
+static void parse_bit(const char *value, bool *has, bool *bit)
+{
+    int32_t v;
+
+    if (parse_fixed(value, 1, &v) && (v == 0 || v == 1)) {
+        *has = true;
+        *bit = v == 1;
+    }
+}
+
 /** Apply one key=value pair to @p out. Unknown keys are ignored by design. */
 static void apply_field(const char *key, const char *value, proto_cmd_t *out)
 {
@@ -220,6 +246,18 @@ static void apply_field(const char *key, const char *value, proto_cmd_t *out)
             out->has_ldr_th = true;
             out->ldr_th = (uint8_t)v;
         }
+    } else if (strcmp(key, "test") == 0) {
+        parse_bit(value, &out->has_test, &out->test);
+    } else if (strcmp(key, "latch") == 0) {
+        parse_bit(value, &out->has_latch, &out->latch);
+    } else if (strcmp(key, "flag") == 0) {
+        parse_bit(value, &out->has_flag, &out->flag);
+    } else if (strcmp(key, "buzz") == 0) {
+        parse_bit(value, &out->has_buzz, &out->buzz);
+    } else if (strcmp(key, "led") == 0) {
+        parse_bit(value, &out->has_led, &out->led);
+    } else if (strcmp(key, "lamp") == 0) {
+        parse_bit(value, &out->has_lamp, &out->lamp);
     }
 }
 

@@ -1,7 +1,7 @@
 /**
  * proto.h — STM32 <-> ESP32 serial frames.
  *
- * Implements docs/PROTOCOL.md v2.0 (parcel box):
+ * Implements docs/PROTOCOL.md v2.1 (parcel box):
  *
  *     #<type>,<key>=<value>,...*<checksum>\n
  *
@@ -52,6 +52,10 @@ typedef struct {
     uint32_t    uptime_s;
     uint8_t     ldr_th;      /**< door-open light threshold, %            */
     int16_t     empty_cm10;  /**< calibrated empty-box distance; <0 = not yet */
+
+    /* Test mode. The output fields are only sent while test is true. */
+    bool        test;
+    uint8_t     latch, flag, buzz, led, lamp;   /**< each 0 or 1 */
 } proto_status_t;
 
 /**
@@ -65,6 +69,14 @@ typedef struct {
     bool    has_cal;      /**< cal=1     — re-measure the empty box     */
     bool    has_ldr_th;   /**< ldr_th=N  — door-open threshold, 0-100 % */
     uint8_t ldr_th;
+
+    /* Test mode: drive each output by hand. Each takes 0 or 1. */
+    bool    has_test;  bool test;    /**< test=1 enter, test=0 leave       */
+    bool    has_latch; bool latch;   /**< latch servo, 1 = locked position */
+    bool    has_flag;  bool flag;    /**< flag servo, 1 = raised           */
+    bool    has_buzz;  bool buzz;    /**< buzzer                           */
+    bool    has_led;   bool led;     /**< status LED                       */
+    bool    has_lamp;  bool lamp;    /**< relay-switched USB lamp          */
 } proto_cmd_t;
 
 /**

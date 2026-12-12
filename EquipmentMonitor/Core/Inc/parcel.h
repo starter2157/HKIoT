@@ -44,6 +44,10 @@
 #define PARCEL_HOT_C10           350     /* 35.0 C */
 #define PARCEL_HOT_HYST_C10      10
 
+/* Test mode ends by itself after this long without a test command, so a
+   forgotten session cannot leave the box unlocked or buzzing. */
+#define PARCEL_TEST_TIMEOUT_MS   120000u
+
 #define PARCEL_EVENT_MAX         6u
 
 typedef enum {
@@ -95,6 +99,12 @@ typedef struct {
     bool     chirping;
     bool     button_was;
 
+    /* Test mode: the automatic logic is paused and every output follows
+       test_out, set one by one from the dashboard. */
+    bool            test;
+    parcel_output_t test_out;
+    uint32_t        test_touched;   /**< tick of the last test command */
+
     parcel_input_t in;        /**< last inputs, for snapshots */
     int16_t  shown_dist;      /**< last fresh distance, for snapshots */
     uint32_t shown_dist_at;
@@ -110,7 +120,14 @@ typedef struct {
  */
 void parcel_init(parcel_t *p);
 
-/** Act on a command from the dashboard. Fields it does not carry are ignored. */
+/**
+ * Act on a command from the dashboard. Fields it does not carry are ignored.
+ *
+ * test=1 pauses the automatic logic and hands each output to the dashboard;
+ * latch/flag/buzz/led/lamp are honoured only then, and unlock/lock/silence are
+ * ignored then. test=0, or PARCEL_TEST_TIMEOUT_MS without a test command,
+ * returns to automatic in OPEN, so the box re-arms once the door is shut.
+ */
 void parcel_apply_cmd(parcel_t *p, const proto_cmd_t *cmd);
 
 /** Advance one tick. Call at PARCEL_HZ. */

@@ -57,7 +57,11 @@ static void test_esp32_accepts_stm32_status_and_events(void)
     char frame[PROTO_MAX_FRAME + 2];
     char type = 0;
     char payload[FRAME_MAX];
-    proto_status_t st = { "0.2.0", 1423, 50, 250 };
+    proto_status_t st = {};
+    st.fw = "0.2.0";
+    st.uptime_s = 1423;
+    st.ldr_th = 50;
+    st.empty_cm10 = 250;
 
     printf("ESP32 accepts STM32 'S' and 'E' frames\n");
 
@@ -65,6 +69,13 @@ static void test_esp32_accepts_stm32_status_and_events(void)
     expect("status verified", frameVerify(frame, &type, payload, sizeof(payload)));
     expect("type is S", type == 'S');
     expect("carries the settings", strstr(payload, "ldr_th=50") != nullptr);
+
+    st.test = true;
+    st.latch = 1;
+    st.lamp = 1;
+    proto_format_status(frame, sizeof(frame), &st);
+    expect("test-mode status verified", frameVerify(frame, &type, payload, sizeof(payload)));
+    expect("carries the outputs", strstr(payload, ",test=1,latch=1,flag=0,buzz=0,led=0,lamp=1") != nullptr);
 
     const char *events[] = { "delivered", "tamper", "picked_up", "locked" };
     for (size_t i = 0; i < sizeof(events) / sizeof(events[0]); i++) {
@@ -130,6 +141,35 @@ static void test_checksums_agree(void)
     }
 }
 
+/**
+ * Test-mode commands as the bridge builds them from the dashboard's JSON:
+ * onMqttMessage writes integers without a decimal point, so {"latch":0}
+ * becomes ",latch=0" — a value the STM32 must accept.
+ */
+static void test_stm32_accepts_test_mode_commands(void)
+{
+    char        frame[FRAME_MAX + 2];
+    proto_cmd_t cmd;
+
+    printf("STM32 accepts test-mode 'C' frames\n");
+
+    expect("built", frameBuild('C', ",test=1", frame, sizeof(frame)) > 0);
+    expect("parsed", proto_parse_cmd(frame, &cmd) == PROTO_OK);
+    expect("enter test mode", cmd.has_test && cmd.test);
+
+    frameBuild('C', ",latch=0,flag=1,buzz=1,led=0,lamp=1", frame, sizeof(frame));
+    expect("parsed outputs", proto_parse_cmd(frame, &cmd) == PROTO_OK);
+    expect("latch=0", cmd.has_latch && !cmd.latch);
+    expect("flag=1", cmd.has_flag && cmd.flag);
+    expect("buzz=1", cmd.has_buzz && cmd.buzz);
+    expect("led=0", cmd.has_led && !cmd.led);
+    expect("lamp=1", cmd.has_lamp && cmd.lamp);
+
+    frameBuild('C', ",test=0", frame, sizeof(frame));
+    proto_parse_cmd(frame, &cmd);
+    expect("leave test mode", cmd.has_test && !cmd.test);
+}
+
 /** A frame corrupted in transit must be rejected by the receiving side. */
 static void test_corruption_is_caught_both_ways(void)
 {
@@ -158,6 +198,7 @@ int main(void)
     test_esp32_accepts_stm32_data_frames();
     test_esp32_accepts_stm32_status_and_events();
     test_stm32_accepts_esp32_commands();
+    test_stm32_accepts_test_mode_commands();
     test_checksums_agree();
     test_corruption_is_caught_both_ways();
 

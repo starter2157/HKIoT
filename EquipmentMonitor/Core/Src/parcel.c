@@ -44,9 +44,69 @@ void parcel_init(parcel_t *p)
     p->shown_dist  = -1;
 }
 
+static void test_begin(parcel_t *p)
+{
+    memset(&p->test_out, 0, sizeof(p->test_out));
+    /* The latch stays where it is, so entering test mode never opens a box
+       on its own; everything else starts off. */
+    p->test_out.latch_locked = p->state == PARCEL_LOCKED || p->state == PARCEL_ALARM;
+    p->test = true;
+    p->test_touched = p->now;
+    p->silenced = false;
+    p->chirping = false;
+    p->config_changed = true;
+    push_event(p, "test_start");
+}
+
+static void test_end(parcel_t *p)
+{
+    p->test = false;
+    p->parcel_count = 0;
+    p->door_count = 0;
+    p->door_since = p->now;
+    /* OPEN re-arms after the door has been shut PARCEL_RELOCK_MS, the same
+       way the box arms at boot — so ending a test with the lid up is not a
+       break-in. */
+    enter(p, PARCEL_OPEN);
+    p->config_changed = true;
+    push_event(p, "test_end");
+}
+
+/** Apply the test-mode part of a command. Returns true while in test mode. */
+static bool apply_test_cmd(parcel_t *p, const proto_cmd_t *cmd)
+{
+    if (cmd->has_test) {
+        if (cmd->test && !p->test) {
+            test_begin(p);
+        } else if (!cmd->test && p->test) {
+            test_end(p);
+        }
+    }
+    if (!p->test) {
+        return false;
+    }
+
+    if (cmd->has_latch) p->test_out.latch_locked = cmd->latch;
+    if (cmd->has_flag)  p->test_out.flag_up      = cmd->flag;
+    if (cmd->has_buzz)  p->test_out.buzzer       = cmd->buzz;
+    if (cmd->has_led)   p->test_out.led          = cmd->led;
+    if (cmd->has_lamp)  p->test_out.beacon       = cmd->lamp;
+
+    if (cmd->has_test || cmd->has_latch || cmd->has_flag || cmd->has_buzz
+        || cmd->has_led || cmd->has_lamp) {
+        p->test_touched = p->now;
+        p->config_changed = true;   /* report the outputs back at once */
+    }
+    return true;
+}
+
 void parcel_apply_cmd(parcel_t *p, const proto_cmd_t *cmd)
 {
-    if (cmd->has_unlock) {
+    bool testing = apply_test_cmd(p, cmd);
+
+    if (testing) {
+        /* The lock commands belong to the automatic logic, which is paused. */
+    } else if (cmd->has_unlock) {
         if (p->state == PARCEL_LOCKED) {
             enter(p, PARCEL_UNLOCKED);
             push_event(p, "unlocked");
@@ -62,12 +122,12 @@ void parcel_apply_cmd(parcel_t *p, const proto_cmd_t *cmd)
 
     /* Only a released latch with the door shut can be locked; an open door
        relocks by itself once it closes. */
-    if (cmd->has_lock && p->state == PARCEL_UNLOCKED) {
+    if (!testing && cmd->has_lock && p->state == PARCEL_UNLOCKED) {
         enter(p, PARCEL_LOCKED);
         push_event(p, "locked");
     }
 
-    if (cmd->has_silence && p->state == PARCEL_ALARM && !p->silenced) {
+    if (!testing && cmd->has_silence && p->state == PARCEL_ALARM && !p->silenced) {
         p->silenced = true;
         push_event(p, "silenced");
     }
@@ -260,6 +320,19 @@ void parcel_update(parcel_t *p, const parcel_input_t *in, parcel_output_t *out)
     }
 
     update_door(p, in->light);
+
+    if (p->test) {
+        /* Sensors keep reporting; nothing is decided from them. */
+        update_hot(p, in);
+        p->button_was = in->button;
+        if (since(p, p->test_touched) >= PARCEL_TICKS(PARCEL_TEST_TIMEOUT_MS)) {
+            test_end(p);
+        } else {
+            *out = p->test_out;
+            return;
+        }
+    }
+
     update_parcel(p, in->dist_cm10, in->light > p->ldr_th);
     update_lock(p);
     update_button(p, in->button);
@@ -309,14 +382,20 @@ void parcel_snapshot(const parcel_t *p, proto_data_t *out)
     bool fresh = p->shown_dist >= 0
               && since(p, p->shown_dist_at) <= PARCEL_TICKS(1000);
 
-    out->state     = parcel_state_name(p->state);
+    out->state     = p->test ? "TEST" : parcel_state_name(p->state);
     out->parcel    = p->parcel ? 1u : 0u;
     out->dist_cm10 = fresh ? p->shown_dist : -10;   /* renders as -1.0 */
     out->light     = p->in.light;
     out->door      = p->door_open ? 1u : 0u;
-    out->lock      = (p->state == PARCEL_LOCKED || p->state == PARCEL_ALARM) ? 1u : 0u;
-    out->alarm     = p->state == PARCEL_ALARM ? 1u : 0u;
-    out->mute      = (p->state == PARCEL_ALARM && p->silenced) ? 1u : 0u;
+    if (p->test) {
+        out->lock  = p->test_out.latch_locked ? 1u : 0u;
+        out->alarm = 0u;
+        out->mute  = 0u;
+    } else {
+        out->lock  = (p->state == PARCEL_LOCKED || p->state == PARCEL_ALARM) ? 1u : 0u;
+        out->alarm = p->state == PARCEL_ALARM ? 1u : 0u;
+        out->mute  = (p->state == PARCEL_ALARM && p->silenced) ? 1u : 0u;
+    }
     out->hot       = p->hot ? 1u : 0u;
     out->temp_c10  = p->in.have_temp ? p->in.temp_c10 : 0;
     out->humidity  = p->in.have_temp ? p->in.humidity : 0;

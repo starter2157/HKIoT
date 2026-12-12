@@ -137,6 +137,23 @@ static void test_status_frame_matches_spec(void)
     expect_str("spec example", out, "#S,fw=0.2.0,up=1423,ldr_th=50,empty=25.0*21\n");
 }
 
+static void test_status_frame_in_test_mode(void)
+{
+    proto_status_t st = { .fw = "0.2.1", .uptime_s = 60, .ldr_th = 50,
+                          .empty_cm10 = 250, .test = true,
+                          .latch = 1, .flag = 0, .buzz = 1, .led = 0, .lamp = 1 };
+    proto_status_t worst = { .fw = "10.20.30", .uptime_s = 4294967295u, .ldr_th = 100,
+                             .empty_cm10 = -32000, .test = true,
+                             .latch = 1, .flag = 1, .buzz = 1, .led = 1, .lamp = 1 };
+    char out[PROTO_MAX_FRAME + 2];
+
+    printf("status frame in test mode\n");
+    expect_true("formats", proto_format_status(out, sizeof(out), &st) > 0);
+    expect_true("carries every output",
+                strstr(out, ",empty=25.0,test=1,latch=1,flag=0,buzz=1,led=0,lamp=1*") != NULL);
+    expect_true("worst case fits", proto_format_status(out, sizeof(out), &worst) > 0);
+}
+
 static void test_event_frame(void)
 {
     char out[PROTO_MAX_FRAME + 2];
@@ -201,6 +218,39 @@ static void test_parse_rejects_bad_values(void)
     expect_true("negative threshold dropped", !c.has_ldr_th);
 }
 
+static void test_parse_test_commands(void)
+{
+    proto_cmd_t c;
+
+    printf("test-mode commands\n");
+    expect_int("test=1", proto_parse_cmd(frame_of("C,test=1"), &c), PROTO_OK);
+    expect_true("enters", c.has_test && c.test);
+    proto_parse_cmd(frame_of("C,test=0"), &c);
+    expect_true("leaves", c.has_test && !c.test);
+
+    proto_parse_cmd(frame_of("C,latch=0"), &c);
+    expect_true("latch=0", c.has_latch && !c.latch);
+    proto_parse_cmd(frame_of("C,flag=1"), &c);
+    expect_true("flag=1", c.has_flag && c.flag);
+    proto_parse_cmd(frame_of("C,buzz=1"), &c);
+    expect_true("buzz=1", c.has_buzz && c.buzz);
+    proto_parse_cmd(frame_of("C,led=0"), &c);
+    expect_true("led=0", c.has_led && !c.led);
+    proto_parse_cmd(frame_of("C,lamp=1"), &c);
+    expect_true("lamp=1", c.has_lamp && c.lamp);
+
+    proto_parse_cmd(frame_of("C,buzz=2"), &c);
+    expect_true("buzz=2 dropped", !c.has_buzz);
+    proto_parse_cmd(frame_of("C,led=on"), &c);
+    expect_true("led=on dropped", !c.has_led);
+    proto_parse_cmd(frame_of("C,test=1,lamp=0"), &c);
+    expect_true("two keys in one frame", c.has_test && c.test && c.has_lamp && !c.lamp);
+    proto_parse_cmd(frame_of("C,unlock=1"), &c);
+    expect_true("other commands carry no test fields",
+                !c.has_test && !c.has_latch && !c.has_flag && !c.has_buzz
+                && !c.has_led && !c.has_lamp);
+}
+
 static void test_parse_ignores_unknown_keys(void)
 {
     proto_cmd_t c;
@@ -238,9 +288,11 @@ int main(void)
     test_longest_data_frame_fits();
     test_format_rejects_a_small_buffer();
     test_status_frame_matches_spec();
+    test_status_frame_in_test_mode();
     test_event_frame();
     test_parse_spec_commands();
     test_parse_rejects_bad_values();
+    test_parse_test_commands();
     test_parse_ignores_unknown_keys();
     test_parse_rejects_bad_frames();
 
