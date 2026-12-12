@@ -42,6 +42,10 @@ function describe({ telemetry: t, stale, lastSeen }: Props): Message {
     case 'UNLOCKED':
       return { tone: 'info', headline: 'Unlocked',
                detail: `Open the door within 30 seconds, or it locks again.${hot}` };
+    case 'TEST':
+      return { tone: 'info', headline: 'Test mode — automatic control paused',
+               detail: 'Each part follows the buttons in Test each part. Sensors keep reporting, '
+                     + 'but no alarm or delivery is decided. It ends by itself after 2 minutes without a click.' };
     case 'LOCKED':
       return t.parcel === 1
         ? { tone: hot ? 'warn' : 'ok', headline: 'Parcel waiting — locked and secure',

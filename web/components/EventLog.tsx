@@ -13,6 +13,8 @@ const EVENTS: Record<string, { label: string; severity: Severity }> = {
   opened:     { label: 'Door opened by the owner',       severity: 'info' },
   locked:     { label: 'Locked',                         severity: 'info' },
   calibrated: { label: 'Empty box measured',             severity: 'info' },
+  test_start: { label: 'Test mode started',              severity: 'info' },
+  test_end:   { label: 'Test mode ended — automatic again', severity: 'info' },
 };
 
 const time = (at: number) =>

@@ -538,3 +538,67 @@ body {
 }
 
 .hero .spark { height: 4.5rem; margin-top: 0; }
+
+/* ---- test each part ---------------------------------------------------- */
+
+.test-panel {
+  margin-top: var(--space-block);
+  border-top: 1px solid var(--rule);
+}
+
+.test-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.test-note {
+  margin: 0;
+  max-width: 48rem;
+  font-size: var(--text-small);
+  color: var(--ink-2);
+}
+
+.test-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr));
+  gap: 1rem 2.5rem;
+}
+
+.test-grid[aria-disabled="true"] { opacity: 0.6; }
+
+.test-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+.test-row .legend {
+  display: grid;
+  gap: 0.15rem;
+  font-size: var(--text-small);
+  color: var(--ink);
+}
+
+.test-row .where {
+  font-size: var(--text-micro);
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.test-sensors {
+  margin: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 2.5rem;
+  font-size: var(--text-small);
+}
+
+.test-sensors div { display: flex; gap: 0.5rem; }
+.test-sensors dt { color: var(--ink-muted); }
+.test-sensors dd { margin: 0; font-variant-numeric: tabular-nums; }

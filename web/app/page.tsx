@@ -4,6 +4,7 @@ import ControlPanel from '@/components/ControlPanel';
 import EventLog from '@/components/EventLog';
 import Sparkline from '@/components/Sparkline';
 import StatusBanner from '@/components/StatusBanner';
+import TestPanel from '@/components/TestPanel';
 import { useNetpie } from '@/lib/netpie';
 import type { LockState } from '@/lib/types';
 
@@ -25,6 +26,7 @@ const LOCK_WORDS: Record<LockState, string> = {
   UNLOCKED: 'Unlocked',
   OPEN: 'Door open',
   ALARM: 'Alarm',
+  TEST: 'Test mode',
 };
 
 const clock = (at: number) =>
@@ -131,6 +133,8 @@ export default function Page() {
         <ControlPanel telemetry={t} disabled={offline} send={send} />
         <EventLog events={events} />
       </div>
+
+      <TestPanel telemetry={t} disabled={offline} send={send} />
 
       {/* The table view: the relief channel for anyone the colours fail, and
           the quickest way to read exact values during a demo. */}
