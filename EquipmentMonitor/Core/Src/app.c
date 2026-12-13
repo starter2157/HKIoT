@@ -75,7 +75,7 @@ extern UART_HandleTypeDef huart2;   /* ST-LINK console          */
  * the worst case is a dropped debug line — acceptable for bring-up output, and
  * a reason not to leave this on in the final build.
  */
-#define DEBUG_ECHO          1
+#define DEBUG_ECHO          0
 
 #define RX_DMA_BUF          64
 #define LINE_MAX            (PROTO_MAX_FRAME + 1)

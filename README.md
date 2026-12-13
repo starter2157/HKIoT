@@ -63,7 +63,6 @@ Run the firmware tests with `make -C tests` — no board required.
 |---|---|
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | STM32 ↔ ESP32 serial protocol — **read before writing either side** |
 | [docs/SETUP.md](docs/SETUP.md) | STM32 setup, wiring, dashboard setup, box assembly (Thai) |
-| [docs/REPORT.md](docs/REPORT.md) | final report, written as we go |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | weekly progress log (submitted on MCV) |
 
 ## Getting started
@@ -79,19 +78,21 @@ and fill in your own WiFi and NETPIE keys — `config.h` is gitignored.
 
 ## Team
 
-| Member | Student ID | Role |
-|---|---|---|
-| _TBD_ | | System architecture + integration |
-| _TBD_ | | STM32 firmware |
-| _TBD_ | | ESP32 + cloud |
-| _TBD_ | | UI/UX + documentation |
+| Member | Role |
+|---|---|
+| Nattapat Damnernyut | Sensors + STM32 firmware |
+| Viritphon Chongpermwattanapol | ESP32-S3, NETPIE + dashboard |
+| Weerapat Plakatthong | Box assembly, system testing + presentation |
 
 ## Status
+
+**Project complete.**
 
 - [x] Peripherals brought up individually
 - [x] Protocol implemented on both ends
 - [x] End-to-end reading visible on dashboard
 - [x] Downlink control (dashboard → box: unlock, lock, silence, calibration)
 - [x] Parcel, lock and tamper logic tested on the bench ([test plan](docs/SETUP.md#45-ทดสอบทีละฟังก์ชัน))
-- [ ] Assemble into the box and calibrate in the demo room
-- [ ] Set `DEBUG_ECHO` to 0, report, demo rehearsal, backup video
+- [x] Assemble into the box and calibrate in the demo room
+- [x] Report, demo rehearsal, backup video
+- [x] Set `DEBUG_ECHO` to 0 in `app.c`
